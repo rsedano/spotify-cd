@@ -19,6 +19,7 @@
 
 - **A CD for every song.** The album art is printed on a CD that spins while the music plays and stops when you pause.
 - **The song on top.** The song name, the artist and the device it plays on sit above the disc.
+- **Lyrics.** Synced lyrics under the CD, with the line being sung lit up and kept in view. **Hide lyrics** tucks them away, and the panel remembers your choice.
 - **Playback controls.** Previous, play/pause and next, right in the sidebar.
 - **Sound on your Mac.** Started a song on your phone? One click moves it to your Mac, and the plugin opens Spotify there for you.
 - **Ask an agent.** Claude Code and the other agents Orca launches get Spotify tools: "play Midnight City by M83", "queue something by Daft Punk", "what's playing?".
@@ -30,7 +31,10 @@
 <table>
   <tr>
     <td><img src="assets/screenshot-panel.jpg" alt="Three panels showing different songs, in dark and light themes."></td>
-    <td><img src="assets/screenshot-agent.jpg" alt="An agent prompt playing a song through the spotify_play tool, and the panel showing it."></td>
+    <td><img src="assets/screenshot-lyrics.jpg" alt="The panel with synced lyrics under the CD and the current line highlighted."></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="assets/screenshot-agent.jpg" alt="An agent prompt playing a song through the spotify_play tool, and the panel showing it."></td>
   </tr>
   <tr>
     <td><img src="assets/screenshot-mac.jpg" alt="A panel playing on an iPhone with a Play on this Mac button, and the same song playing on this Mac."></td>
@@ -87,6 +91,7 @@ Play something in Spotify on any device. The panel shows the song and spins the 
 - **Previous, play/pause, next** control the device that is playing.
 - **Play on this Mac** appears when the music plays on another device, such as your phone. It moves the sound to your Mac and starts the Spotify app there if it is closed.
 - **Play** with nothing playing anywhere starts on your Mac.
+- **Lyrics** sit at the bottom. Synced lyrics follow the song; when only plain lyrics exist, they show as text you can scroll. **Hide lyrics** and **Show lyrics** switch them off and on.
 
 ### From an agent prompt
 
@@ -126,12 +131,13 @@ Change these in Orca's Settings, under the plugin.
 | --- | --- | --- |
 | Spotify Client ID | empty | The Client ID of your Spotify app. The panel sets it for you. |
 | Login callback port | `8888` | Where Orca listens while you log in. Keep it in step with your app's Redirect URI. |
+| Show lyrics | on | Show lyrics under the CD. The panel's Show/Hide button changes it too. |
 
 ## Privacy and security
 
 - **No client secret.** The login uses OAuth with PKCE, made for apps that cannot keep a secret.
 - **Tokens stay on your machine.** They live in the plugin's encrypted secrets in Orca. **Disconnect Spotify** deletes them.
-- **Only Spotify.** The plugin talks to Spotify's accounts, Web API and image servers, and nothing else.
+- **Spotify, and LRCLIB for lyrics.** The plugin talks to Spotify's accounts, Web API and image servers. While lyrics are shown, it also asks [LRCLIB](https://lrclib.net), a free and open lyrics database, for the song's lyrics, sending only its title, artist, album and length. Hide the lyrics and no request goes to LRCLIB.
 - **Local servers only.** The login callback (port 8888, only while you log in) and the agent tools (port 39417) listen on `127.0.0.1`. The tool server refuses requests from web pages.
 - **Narrow Spotify access.** It asks for reading and controlling playback, nothing about your library or profile.
 
@@ -144,6 +150,7 @@ Change these in Orca's Settings, under the plugin.
 | "The Spotify app on this Mac is still starting" | Spotify took a while to launch. Try again in a moment. |
 | "Port 8888 is busy" | Change **Login callback port** in the settings, and the Redirect URI in your Spotify app to match. |
 | `INVALID_CLIENT: Invalid redirect URI` in the browser | The Redirect URI in your Spotify app must match the one the panel shows, character for character. |
+| "No lyrics found for this song" | LRCLIB has no lyrics for it yet. Anyone can add lyrics at [lrclib.net](https://lrclib.net). |
 | The agent has no `spotify` tools | Open a new agent tab after approving the plugin, or run the `claude mcp add` command above. |
 | Anything else | `orca plugin logs rsedano.spotify-cd` shows what the plugin logged. |
 
@@ -166,13 +173,16 @@ Orca runs the TypeScript as written. There is no build step.
 | `src/panel.ts` | The sidebar panel: the CD, the song and the controls. It asks the worker for the state every 3 seconds while visible. |
 | `src/worker.ts` | The Node worker: Spotify login, token refresh, Web API calls, album art, the status bar and the agent tools. |
 | `src/mcp.ts` | A small MCP server over HTTP for the agent tools. |
+| `src/lyrics.ts` | Looks lyrics up on LRCLIB and parses time-synced LRC lyrics. |
 | `src/spotify.ts` | Pure helpers: PKCE, the login URL, reading Spotify's player data, finding this Mac. |
 | `src/protocol.ts` | The typed contract between the panel and the worker. |
 | `scripts/media/make.sh` | Renders the icon, cover, screenshots and demo GIF from the real panel code. |
 
 Panels in Orca cannot reach the network, so the worker downloads the album art and hands it to the panel as a `data:` URL.
 
-The album covers in the images are made up and drawn in code: Neon Harbor, Paper Moons and Low Tide are not real records.
+The album covers and lyrics in the images are made up: Neon Harbor, Paper Moons and Low Tide are not real records.
+
+Lyrics are provided by [LRCLIB](https://lrclib.net), a community-built lyrics database.
 
 ## License
 

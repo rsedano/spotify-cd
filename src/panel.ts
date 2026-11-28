@@ -1,7 +1,7 @@
 // The panel: a CD that spins while Spotify plays, with the album art printed on it, the song
 // name above and the controls below. Orca wraps this module in a page (an "html" panel), so it
 // draws with the DOM. Panels cannot reach the network; the worker fetches everything.
-export {}
+import { currentLine } from './lyrics'
 
 const POLL_MS = 3000
 const DASHBOARD = 'https://developer.spotify.com/dashboard'
@@ -115,6 +115,32 @@ button:disabled { cursor: default; opacity: .45; }
 .btn.to-mac { display: inline-flex; align-items: center; gap: 6px; }
 .btn.to-mac svg { width: 15px; height: 15px; fill: currentColor; }
 .btn.to-mac[hidden] { display: none; }
+.lyrics { width: 100%; max-width: 320px; border-top: 1px solid var(--orca-border); padding-top: 10px; }
+.lyrics[hidden] { display: none; }
+.lyrics-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--orca-muted-foreground);
+}
+.lyrics-head .link { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.lyrics-body {
+  position: relative; margin-top: 6px; max-height: 230px; overflow-y: auto; text-align: center;
+  padding: 36px 6px; scrollbar-width: none;
+  -webkit-mask: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+          mask: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+}
+.lyrics-body::-webkit-scrollbar { display: none; }
+.lyrics-body[hidden] { display: none; }
+.lyrics-body p {
+  margin: 0; padding: 4px 0; font-size: 13px; line-height: 1.35;
+  color: var(--orca-muted-foreground); transition: color .3s ease, opacity .3s ease, transform .3s ease;
+}
+.lyrics-body p.past { opacity: .5; }
+.lyrics-body p.current { color: var(--orca-foreground); font-weight: 650; transform: scale(1.05); }
+.lyrics-body .plain { white-space: pre-line; color: var(--orca-foreground); font-size: 12.5px; line-height: 1.5; }
+.lyrics-body .note { color: var(--orca-muted-foreground); font-size: 12px; }
+.lyrics-credit { margin-top: 2px; text-align: center; font-size: 10px; color: var(--orca-muted-foreground); opacity: .7; }
+.lyrics-credit[hidden] { display: none; }
 .message { color: var(--orca-muted-foreground); text-align: center; font-size: 12px; max-width: 280px; }
 .message:empty { display: none; }
 
@@ -168,6 +194,14 @@ app.innerHTML = `
   </div>
   <button class="btn to-mac" id="to-mac" hidden>${svg(icons.laptop)}<span>Play on this Mac</span></button>
   <div class="message" id="message" role="status"></div>
+  <section class="lyrics" id="lyrics" hidden>
+    <div class="lyrics-head">
+      <span>Lyrics</span>
+      <button class="link" id="lyrics-toggle" aria-controls="lyrics-body" aria-expanded="true">Hide lyrics</button>
+    </div>
+    <div class="lyrics-body" id="lyrics-body"></div>
+    <div class="lyrics-credit" id="lyrics-credit">Lyrics from LRCLIB</div>
+  </section>
   <div class="setup" id="needs-id" hidden>
     <strong>Connect your Spotify account</strong>
     <ol>
@@ -205,6 +239,10 @@ const el = {
   redirect: $('redirect'),
   clientId: $<HTMLInputElement>('client-id'),
   authUrl: $('auth-url'),
+  lyrics: $('lyrics'),
+  lyricsToggle: $<HTMLButtonElement>('lyrics-toggle'),
+  lyricsBody: $('lyrics-body'),
+  lyricsCredit: $('lyrics-credit'),
   disconnect: $<HTMLButtonElement>('disconnect')
 }
 
@@ -212,6 +250,15 @@ let current: PlayerState | null = null
 let artUrl: string | null = null
 let busy = false
 let forceSetup = false
+
+// Lyrics: shown or hidden (a plugin setting, so it sticks), what is loaded, and the song position.
+let showLyrics = true
+let lyricsFor: string | null = null
+let lyrics: SongLyrics | null = null
+let lyricLines: HTMLElement[] = []
+let lineIndex = -2
+let progressMs = 0
+let progressAt = 0
 
 function render(next: PlayerState): void {
   current = next
@@ -248,6 +295,100 @@ function render(next: PlayerState): void {
   if (connected) el.authUrl.textContent = ''
 
   void showArt(track?.artUrl ?? null)
+
+  progressMs = next.progressMs
+  progressAt = performance.now()
+  renderLyrics()
+}
+
+function renderLyrics(): void {
+  const track = current?.connection === 'connected' ? current.track : null
+  el.lyrics.hidden = !track || track.episode
+  el.lyricsToggle.textContent = showLyrics ? 'Hide lyrics' : 'Show lyrics'
+  el.lyricsToggle.setAttribute('aria-expanded', String(showLyrics))
+  el.lyricsBody.hidden = !showLyrics
+  el.lyricsCredit.hidden = !showLyrics || !lyrics || lyrics.kind === 'none'
+  if (!track || track.episode || !showLyrics) return
+  if (lyricsFor !== track.id) void loadLyrics(track)
+  else tick()
+}
+
+async function loadLyrics(track: SpotifyTrack): Promise<void> {
+  lyricsFor = track.id
+  lyrics = null
+  setLyricsBody('note', 'Loading lyrics…')
+  let found: SongLyrics
+  try {
+    found = await orca.plugin.request('lyrics.get', {
+      id: track.id,
+      name: track.name,
+      artists: track.artists,
+      album: track.album,
+      durationMs: track.durationMs
+    })
+  } catch (error) {
+    if (lyricsFor === track.id) {
+      setLyricsBody('note', error instanceof Error ? error.message : 'Lyrics are not available right now.')
+      lyricsFor = null
+    }
+    return
+  }
+  if (lyricsFor !== track.id) return
+  lyrics = found
+  el.lyricsCredit.hidden = found.kind === 'none'
+  if (found.kind === 'synced') {
+    el.lyricsBody.replaceChildren(
+      ...found.lines.map((line) => {
+        const p = document.createElement('p')
+        p.textContent = line.text || '♪'
+        return p
+      })
+    )
+    lyricLines = Array.from(el.lyricsBody.querySelectorAll('p'))
+    lineIndex = -2
+    el.lyricsBody.scrollTop = 0
+    tick()
+  } else if (found.kind === 'plain') setLyricsBody('plain', found.text)
+  else if (found.kind === 'instrumental') setLyricsBody('note', 'Instrumental')
+  else setLyricsBody('note', 'No lyrics found for this song.')
+}
+
+function setLyricsBody(kind: 'note' | 'plain', text: string): void {
+  const div = document.createElement('div')
+  div.className = kind
+  div.textContent = text
+  el.lyricsBody.replaceChildren(div)
+  lyricLines = []
+  el.lyricsBody.scrollTop = 0
+}
+
+/** Highlights the line being sung and keeps it in the middle of the lyrics box. */
+function tick(): void {
+  if (!showLyrics || lyrics?.kind !== 'synced' || !current) return
+  const position = progressMs + (current.playing ? performance.now() - progressAt : 0)
+  const index = currentLine(lyrics.lines, position + 250)
+  if (index === lineIndex) return
+  lineIndex = index
+  lyricLines.forEach((line, i) => {
+    line.classList.toggle('current', i === index)
+    line.classList.toggle('past', i < index)
+  })
+  const line = lyricLines[Math.max(index, 0)]
+  if (!line) return
+  el.lyricsBody.scrollTo({
+    top: line.offsetTop - el.lyricsBody.clientHeight / 2 + line.offsetHeight / 2,
+    behavior: 'smooth'
+  })
+}
+
+async function setShowLyrics(value: boolean): Promise<void> {
+  showLyrics = value
+  renderLyrics()
+  try {
+    await orca.settings.set('showLyrics', value)
+  } catch {
+    // Still toggles for this session if the setting cannot be saved.
+  }
 }
 
 async function showArt(url: string | null): Promise<void> {
@@ -332,6 +473,7 @@ async function connect(clientId?: string): Promise<void> {
 }
 
 el.toMac.addEventListener('click', () => void moveToMac())
+el.lyricsToggle.addEventListener('click', () => void setShowLyrics(!showLyrics))
 el.previous.addEventListener('click', () => void control('previous'))
 el.next.addEventListener('click', () => void control('next'))
 el.toggle.addEventListener('click', () => void control(current?.playing ? 'pause' : 'play'))
@@ -358,10 +500,30 @@ orca.plugin.on('player.changed', (state) => render(state))
 
 // Poll only while the panel is visible: Spotify has no push API for playback.
 let timer: ReturnType<typeof setInterval> | undefined
+let lyricTimer: ReturnType<typeof setInterval> | undefined
 function schedule(): void {
   clearInterval(timer)
-  if (document.visibilityState === 'visible') timer = setInterval(() => void refresh(), POLL_MS)
+  clearInterval(lyricTimer)
+  if (document.visibilityState !== 'visible') return
+  timer = setInterval(() => void refresh(), POLL_MS)
+  lyricTimer = setInterval(tick, 250)
 }
+
+void orca.settings.get('showLyrics').then((value) => {
+  if (typeof value === 'boolean' && value !== showLyrics) {
+    showLyrics = value
+    renderLyrics()
+  }
+})
+orca.settings.onDidChange(({ key }) => {
+  if (key !== 'showLyrics') return
+  void orca.settings.get('showLyrics').then((value) => {
+    if (typeof value === 'boolean' && value !== showLyrics) {
+      showLyrics = value
+      renderLyrics()
+    }
+  })
+})
 document.addEventListener('visibilitychange', () => {
   schedule()
   if (document.visibilityState === 'visible') void refresh()

@@ -22,6 +22,7 @@ import {
   type SpotifyDevice,
   type SpotifyPlayback
 } from './spotify'
+import { findLyrics } from './lyrics'
 import { startMcpServer, type McpTool } from './mcp'
 
 const REFRESH = 'refreshToken'
@@ -101,6 +102,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   let lastMessage: string | null = null
   let retryAfter = 0
   const art = new Map<string, string>()
+  const lyrics = new Map<string, SongLyrics>()
   let macNames: Promise<string[]> | null = null
   let macId: string | null = null
 
@@ -290,6 +292,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       redirectUri,
       playing: false,
       track: null,
+      progressMs: 0,
       device: null,
       message: null
     }
@@ -440,6 +443,27 @@ export default function activate(orca: OrcaWorkerApi): void {
     art.set(url, dataUrl)
     if (art.size > 20) art.delete(art.keys().next().value as string)
     return { dataUrl }
+  })
+
+  orca.panels.handle('lyrics.get', async (song): Promise<SongLyrics> => {
+    if (!song.id || !song.name) return { kind: 'none' }
+    const cached = lyrics.get(song.id)
+    if (cached) return cached
+    const found = await findLyrics(
+      {
+        name: song.name,
+        // LRCLIB matches the main artist best.
+        artist: song.artists.split(', ')[0] ?? song.artists,
+        album: song.album,
+        durationMs: song.durationMs
+      },
+      fetch
+    ).catch((error: Error) => {
+      throw fail('lyrics_failed', `Lyrics are not available right now (${error.message}).`)
+    })
+    lyrics.set(song.id, found)
+    if (lyrics.size > 50) lyrics.delete(lyrics.keys().next().value as string)
+    return found
   })
 
   orca.panels.handle('auth.start', (input) => startLogin(input?.clientId))
@@ -611,7 +635,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '1.0.0' },
+    info: { name: 'spotify-cd', version: '1.1.0' },
     log: (message) => orca.log(message)
   })
 

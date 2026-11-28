@@ -83,15 +83,15 @@ const scenes = {
       <p class="lead">The song you play on Spotify, as a CD with its album art. Play, pause and skip from the sidebar, or ask any agent to put a song on.</p>
       <div class="chips"><span class="chip">Album art on a spinning CD</span><span class="chip">Play from an agent prompt</span><span class="chip">Sound on your Mac</span></div>
     </div>
-    <div style="position:absolute;right:150px;top:190px">${panel('state=playing&cover=neon&angle=24', 480)}</div>`,
+    <div style="position:absolute;right:150px;top:170px">${panel('state=playing&cover=neon&lyrics=off&angle=24', 525)}</div>`,
   panel: `
     <div class="center" style="padding-top:64px">
       <h2>A CD for every song</h2>
       <p class="lead" style="text-align:center;max-width:760px;margin-top:12px">The album art is printed on the disc, the song name sits on top, and it spins while the music plays.</p>
       <div class="row" style="margin-top:44px;align-items:flex-start">
-        ${panel('state=playing&cover=paper&angle=300', 460)}
-        ${panel('state=playing&cover=neon&angle=24', 460)}
-        ${panel('state=playing&cover=tide&angle=140&theme=light', 460)}
+        ${panel('state=playing&cover=paper&lyrics=off&angle=300', 505)}
+        ${panel('state=playing&cover=neon&lyrics=off&angle=24', 505)}
+        ${panel('state=playing&cover=tide&lyrics=off&angle=140&theme=light', 505)}
       </div>
     </div>`,
   agent: `
@@ -110,7 +110,7 @@ const scenes = {
             <div class="out">⎿ Queued Paper Moons by Juno Vale.</div>
           </div>
         </div>
-        ${panel('state=playing&cover=tide&angle=200', 460)}
+        ${panel('state=playing&cover=tide&lyrics=off&angle=200', 505)}
       </div>
     </div>`,
   mac: `
@@ -118,11 +118,19 @@ const scenes = {
       <h2>Sound on your Mac, in one click</h2>
       <p class="lead" style="text-align:center;max-width:820px;margin-top:12px">Started a song on your phone? Move it to your Mac's speakers. The plugin opens Spotify on the Mac for you.</p>
       <div class="row" style="margin-top:40px">
-        <div>${panel('state=iphone&cover=paper&angle=80', 510)}<div class="label">Playing on iPhone</div></div>
+        <div>${panel('state=iphone&cover=paper&lyrics=off&angle=80', 560)}<div class="label">Playing on iPhone</div></div>
         <div class="arrow">→</div>
-        <div>${panel('state=playing&cover=paper&angle=80', 510)}<div class="label">Playing on this Mac</div></div>
+        <div>${panel('state=playing&cover=paper&lyrics=off&angle=80', 560)}<div class="label">Playing on this Mac</div></div>
       </div>
     </div>`,
+  lyrics: `
+    <div style="position:absolute;left:110px;top:230px">
+      <div class="eyebrow">New in 1.1</div>
+      <h1 style="font-size:56px">Sing along.</h1>
+      <p class="lead">Lyrics under the CD, with the line being sung lit up and kept in view. Hide them with one click when you just want the music.</p>
+      <div class="chips"><span class="chip">Synced to the song</span><span class="chip">Show or hide</span><span class="chip">Lyrics from LRCLIB</span></div>
+    </div>
+    <div style="position:absolute;right:150px;top:60px">${panel('state=playing&cover=neon&angle=60&at=21000', 760)}</div>`,
   setup: `
     <div style="position:absolute;left:110px;top:170px">
       <div class="eyebrow">Two-minute setup</div>

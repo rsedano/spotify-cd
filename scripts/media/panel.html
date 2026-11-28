@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- The real panel (build/panel.js, compiled from src/panel.ts) over a stand-in Orca host.
      Query: state=playing|iphone|idle|setup|disconnected, theme=dark|light, cover=neon|paper|tide,
-     angle=<degrees> freezes the disc at that angle. -->
+     angle=<degrees> freezes the disc at that angle, lyrics=off hides the lyrics,
+     at=<ms> is the song position. -->
 <html class="dark">
 <head>
 <meta charset="utf-8">
@@ -25,9 +26,18 @@ const songs = {
   tide: { name: 'Low Tide', artists: 'Coastline Club', album: 'Low Tide' }
 }
 const cover = q.get('cover') || 'neon'
-const track = { id: cover, ...songs[cover], artUrl: 'https://i.scdn.co/image/' + cover }
+const track = { id: cover, ...songs[cover], artUrl: 'https://i.scdn.co/image/' + cover, durationMs: 214000, episode: false }
+// Made-up lyrics for the made-up song.
+const words = [
+  '', 'Streetlights bleeding into the bay', 'We drove the coast till the night turned gray',
+  'Radio humming a song we knew', 'Every wave was a shade of blue',
+  'Neon harbor, hold the light', 'Keep us dreaming through the night',
+  "Neon harbor, don't let go", 'Spin the record, play it slow', ''
+]
+const lyrics = { kind: 'synced', lines: words.map((text, i) => ({ timeMs: i * 4000, text })) }
 const redirectUri = 'http://127.0.0.1:8888/callback'
-const base = { connection: 'connected', redirectUri, playing: true, message: null, track, device: { name: 'Alex’s MacBook Pro', type: 'Computer', isThisMac: true } }
+const progressMs = Number(q.get('at') ?? 21000)
+const base = { connection: 'connected', redirectUri, playing: true, message: null, track, progressMs, device: { name: 'Alex’s MacBook Pro', type: 'Computer', isThisMac: true } }
 const states = {
   playing: base,
   iphone: { ...base, device: { name: 'iPhone', type: 'Smartphone', isThisMac: false } },
@@ -38,8 +48,14 @@ const states = {
 const state = states[q.get('state') || 'playing']
 window.orca = {
   plugin: {
-    request: async (name) => (name === 'art.get' ? { dataUrl: makeCover(cover) } : state),
+    request: async (name) =>
+      name === 'art.get' ? { dataUrl: makeCover(cover) } : name === 'lyrics.get' ? lyrics : state,
     on: () => ({ dispose() {} })
+  },
+  settings: {
+    get: async (key) => (key === 'showLyrics' ? q.get('lyrics') !== 'off' : undefined),
+    set: async () => {},
+    onDidChange: () => ({ dispose() {} })
   },
   shell: { openExternal: async () => ({ opened: true }) }
 }

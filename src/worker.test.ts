@@ -287,3 +287,18 @@ test('tools say so when Spotify is not connected', async () => {
   assert.match(answer.body.result.content[0].text, /not connected/)
   await worker.deactivate()
 })
+
+test('lyrics.get asks LRCLIB once per song and caches it', async () => {
+  const calls = stubSpotify({
+    'GET /api/get': () => json({ syncedLyrics: '[00:01.00]Waves\n[00:04.00]Again' })
+  })
+  const worker = await mountWorker(main, { host: mockHost({ settings: { clientId: CLIENT } }) })
+  const song = { id: 't', name: 'Low Tide', artists: 'Coastline Club, Guest', album: 'Low Tide', durationMs: 200_000 }
+  const first = await worker.request('lyrics.get', song)
+  assert.equal(first.kind, 'synced')
+  await worker.request('lyrics.get', song)
+  const lyricCalls = calls.filter((call) => call.url.includes('lrclib.net'))
+  assert.equal(lyricCalls.length, 1)
+  assert.equal(new URL(lyricCalls[0].url).searchParams.get('artist_name'), 'Coastline Club')
+  await worker.deactivate()
+})

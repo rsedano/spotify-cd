@@ -58,8 +58,11 @@ test('maps a playing track, picking the image nearest 300 px', () => {
       name: 'Song',
       artists: 'A, B',
       album: 'Album',
-      artUrl: 'https://i.scdn.co/image/300'
-    }
+      artUrl: 'https://i.scdn.co/image/300',
+      durationMs: 0,
+      episode: false
+    },
+    progressMs: 0
   })
 })
 
@@ -70,7 +73,8 @@ test('maps a podcast episode and an empty player', () => {
   })
   assert.equal(view.track?.artists, 'Show')
   assert.equal(view.track?.artUrl, null)
-  assert.deepEqual(mapPlayback(null), { playing: false, track: null })
+  assert.deepEqual(mapPlayback(null), { playing: false, track: null, progressMs: 0 })
+  assert.equal(view.track?.episode, true)
   assert.equal(pickImage(undefined), null)
 })
 

@@ -9,6 +9,9 @@ declare global {
     artists: string
     album: string
     artUrl: string | null
+    durationMs: number
+    /** Podcast episodes have no lyrics. */
+    episode: boolean
   }
 
   /** The Spotify Connect device playing now. */
@@ -22,12 +25,20 @@ declare global {
     redirectUri: string
     playing: boolean
     track: SpotifyTrack | null
+    /** Where the song was when the worker read it; the panel moves it on while playing. */
+    progressMs: number
     device: PlayerDevice | null
     /** A problem to show the person, such as no active device or Premium being required. */
     message: string | null
   }
 
   type PlayerAction = 'play' | 'pause' | 'next' | 'previous'
+
+  type SongLyrics =
+    | { kind: 'synced'; lines: { timeMs: number; text: string }[] }
+    | { kind: 'plain'; text: string }
+    | { kind: 'instrumental' }
+    | { kind: 'none' }
 }
 
 declare module 'orca' {
@@ -40,6 +51,11 @@ declare module 'orca' {
     'player.toMac': { output: PlayerState }
     /** An album image as a data: URL, since panels cannot load from the network. */
     'art.get': { input: { url: string }; output: { dataUrl: string } }
+    /** Lyrics for a song, from LRCLIB; cached per track. */
+    'lyrics.get': {
+      input: { id: string; name: string; artists: string; album: string; durationMs: number }
+      output: SongLyrics
+    }
     /** Starts the login: saves `clientId` when given, listens for the callback, answers the URL to open. */
     'auth.start': { input: { clientId?: string }; output: { url: string } }
     /** Forgets the Spotify tokens. */

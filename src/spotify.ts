@@ -46,6 +46,7 @@ export const isClientId = (value: string): boolean => /^[0-9a-f]{32}$/i.test(val
 type SpotifyImage = { url?: unknown; width?: unknown }
 type SpotifyItem = {
   id?: unknown
+  duration_ms?: unknown
   name?: unknown
   type?: unknown
   artists?: { name?: unknown }[]
@@ -53,7 +54,11 @@ type SpotifyItem = {
   show?: { name?: unknown; publisher?: unknown; images?: SpotifyImage[] }
   images?: SpotifyImage[]
 }
-export type SpotifyPlayback = { is_playing?: unknown; item?: SpotifyItem | null }
+export type SpotifyPlayback = {
+  is_playing?: unknown
+  progress_ms?: unknown
+  item?: SpotifyItem | null
+}
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 
@@ -70,9 +75,10 @@ export function pickImage(images: SpotifyImage[] | undefined): string | null {
 export function mapPlayback(playback: SpotifyPlayback | null): {
   playing: boolean
   track: SpotifyTrack | null
+  progressMs: number
 } {
   const item = playback?.item
-  if (!item) return { playing: false, track: null }
+  if (!item) return { playing: false, track: null, progressMs: 0 }
   const episode = item.type === 'episode'
   const track: SpotifyTrack = {
     id: text(item.id),
@@ -81,11 +87,17 @@ export function mapPlayback(playback: SpotifyPlayback | null): {
       ? text(item.show?.name) || text(item.show?.publisher)
       : (item.artists ?? []).map((artist) => text(artist.name)).filter(Boolean).join(', '),
     album: episode ? text(item.show?.name) : text(item.album?.name),
+    durationMs: typeof item.duration_ms === 'number' ? item.duration_ms : 0,
+    episode,
     artUrl: episode
       ? pickImage(item.images) ?? pickImage(item.show?.images)
       : pickImage(item.album?.images)
   }
-  return { playing: playback?.is_playing === true, track }
+  return {
+    playing: playback?.is_playing === true,
+    track,
+    progressMs: typeof playback?.progress_ms === 'number' ? playback.progress_ms : 0
+  }
 }
 
 /** Only Spotify's image CDNs: the worker must not fetch arbitrary URLs for the panel. */
