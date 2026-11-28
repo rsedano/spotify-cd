@@ -27,6 +27,8 @@ declare global {
     track: SpotifyTrack | null
     /** Where the song was when the worker read it; the panel moves it on while playing. */
     progressMs: number
+    /** When Spotify measured `progressMs`, as Date.now(). */
+    sampledAt: number
     device: PlayerDevice | null
     /** A problem to show the person, such as no active device or Premium being required. */
     message: string | null
@@ -54,6 +56,10 @@ declare module 'orca' {
     'player.toMac': { output: PlayerState }
     /** An album image as a data: URL, since panels cannot load from the network. */
     'art.get': { input: { url: string }; output: { dataUrl: string } }
+    /** The exact position from the Spotify app on this Mac; null when it cannot be read. */
+    'player.position': {
+      output: { trackId: string; positionMs: number; playing: boolean; sampledAt: number } | null
+    }
     /** Lyrics for a song, from LRCLIB; cached per track. */
     'lyrics.get': {
       input: { id: string; name: string; artists: string; album: string; durationMs: number }

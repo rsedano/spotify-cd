@@ -10,6 +10,7 @@ const MAC_NAME = 'Alex’s MacBook Pro'
 main.system.mcpPort = 40_000 + Math.floor(Math.random() * 20_000)
 let started: string[] = []
 main.system.macNames = async () => [MAC_NAME]
+main.system.readLocalPlayer = async () => null
 main.system.startPlayer = async () => {
   started.push('start')
   return 'none'
@@ -300,5 +301,34 @@ test('lyrics.get asks LRCLIB once per song and caches it', async () => {
   const lyricCalls = calls.filter((call) => call.url.includes('lrclib.net'))
   assert.equal(lyricCalls.length, 1)
   assert.equal(new URL(lyricCalls[0].url).searchParams.get('artist_name'), 'Coastline Club')
+  await worker.deactivate()
+})
+
+test('player.position reads the Spotify app on this Mac, and answers null when it cannot', async () => {
+  const worker = await mountWorker(main, { host: mockHost({ settings: { clientId: CLIENT } }) })
+  assert.equal(await worker.request('player.position'), null)
+  main.system.readLocalPlayer = async () => ({
+    uri: 'spotify:track:7MywHtSabWIzoj30WhGdfk',
+    positionMs: 117_288,
+    playing: true,
+    sampledAt: 1_000
+  })
+  assert.deepEqual(await worker.request('player.position'), {
+    trackId: '7MywHtSabWIzoj30WhGdfk',
+    positionMs: 117_288,
+    playing: true,
+    sampledAt: 1_000
+  })
+  main.system.readLocalPlayer = async () => null
+  await worker.deactivate()
+})
+
+test('the Web API state says when Spotify measured the position', async () => {
+  stubSpotify({ 'GET /v1/me/player': () => json({ is_playing: true, progress_ms: 5000, item: { id: 't', name: 'Song' } }) })
+  const worker = await mountWorker(main, { host: mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn }) })
+  const before = Date.now()
+  const state = await worker.request('player.state')
+  assert.equal(state.progressMs, 5000)
+  assert.ok(state.sampledAt >= before - 5 && state.sampledAt <= Date.now())
   await worker.deactivate()
 })

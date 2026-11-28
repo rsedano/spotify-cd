@@ -74,7 +74,7 @@ export function currentLine(lines: LyricLine[], positionMs: number): number {
 }
 
 /** Roughly how long singing takes per character, for lines without word timings. */
-const MS_PER_CHAR = 70
+const MS_PER_CHAR = 110
 
 /**
  * When each word of a line is sung. Timed words use their own stamps. Otherwise the line's
@@ -92,7 +92,7 @@ export function karaokeWords(line: LyricLine, nextTimeMs: number | null): Karaok
   const texts = line.text.split(/\s+/).filter(Boolean)
   if (texts.length === 0) return []
   const chars = texts.reduce((sum, word) => sum + word.length + 1, 0)
-  const singing = Math.min(gap * 0.92, Math.max(1200, chars * MS_PER_CHAR))
+  const singing = Math.min(gap * 0.9, Math.max(1200, chars * MS_PER_CHAR))
   let at = line.timeMs
   return texts.map((text) => {
     const span = (singing * (text.length + 1)) / chars

@@ -53,6 +53,23 @@ export const system = {
     }
     return names.filter(Boolean)
   },
+  /**
+   * The Spotify app's own position on this Mac, read with AppleScript: exact, unlike the Web API's.
+   * Never starts Spotify; null when it is not running, on other systems, or if macOS refuses.
+   */
+  async readLocalPlayer(): Promise<{ uri: string; positionMs: number; playing: boolean; sampledAt: number } | null> {
+    if (process.platform !== 'darwin') return null
+    const script =
+      'if application "Spotify" is running then tell application "Spotify" to return ' +
+      '((round ((player position) * 1000)) as string) & "|" & (id of current track) & "|" & ((player state) as string)'
+    const output = await run('osascript', ['-e', script])
+    // The position is read at the end of the call, after osascript has started.
+    const sampledAt = Date.now() - 10
+    const [ms, uri, state] = output.split('|')
+    const positionMs = Number(ms)
+    if (!uri || !Number.isFinite(positionMs)) return null
+    return { uri, positionMs, playing: state === 'playing', sampledAt }
+  },
   /** Starts the Spotify app, or Spotify's web player when the app is not installed. */
   async startPlayer(): Promise<'app' | 'web' | 'none'> {
     if (process.platform !== 'darwin') return 'none'
@@ -293,6 +310,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       playing: false,
       track: null,
       progressMs: 0,
+      sampledAt: Date.now(),
       device: null,
       message: null
     }
@@ -301,12 +319,20 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { ...base, connection: 'disconnected', message: lastMessage }
     }
     try {
+      const asked = Date.now()
       const response = await api('GET', '/me/player?additional_types=episode')
+      // Spotify measured the position somewhere in the round trip: take its middle.
+      const sampledAt = Math.round((asked + Date.now()) / 2)
       if (response.status === 204) return base
       if (!response.ok) return { ...base, message: await apiError(response) }
       const playback = (await response.json()) as SpotifyPlayback & { device?: SpotifyDevice }
       lastMessage = null
-      return { ...base, ...mapPlayback(playback), device: await describeDevice(playback.device) }
+      return {
+        ...base,
+        ...mapPlayback(playback),
+        sampledAt,
+        device: await describeDevice(playback.device)
+      }
     } catch (error) {
       if ((error as Fail).code === 'logged_out') {
         return { ...base, connection: 'disconnected', message: lastMessage }
@@ -443,6 +469,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     art.set(url, dataUrl)
     if (art.size > 20) art.delete(art.keys().next().value as string)
     return { dataUrl }
+  })
+
+  orca.panels.handle('player.position', async () => {
+    const local = await system.readLocalPlayer().catch(() => null)
+    if (!local) return null
+    const id = local.uri.startsWith('spotify:') ? (local.uri.split(':').pop() ?? '') : ''
+    return { trackId: id, positionMs: local.positionMs, playing: local.playing, sampledAt: local.sampledAt }
   })
 
   orca.panels.handle('lyrics.get', async (song): Promise<SongLyrics> => {
@@ -635,7 +668,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '1.2.0' },
+    info: { name: 'spotify-cd', version: '1.3.0' },
     log: (message) => orca.log(message)
   })
 

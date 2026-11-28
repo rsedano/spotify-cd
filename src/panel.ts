@@ -123,6 +123,16 @@ button:disabled { cursor: default; opacity: .45; }
   color: var(--orca-muted-foreground);
 }
 .lyrics-head .link { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.lyrics-tools { display: flex; align-items: center; gap: 10px; }
+.sync { display: inline-flex; align-items: center; gap: 2px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.sync[hidden] { display: none; }
+.sync button {
+  height: 20px; min-width: 20px; padding: 0 5px; border-radius: 10px; font-size: 11px; line-height: 1;
+  border: 1px solid var(--orca-border); background: transparent; color: var(--orca-muted-foreground);
+}
+.sync button:hover { color: var(--orca-foreground); }
+.sync .offset { border-color: transparent; min-width: 44px; font-variant-numeric: tabular-nums; }
+.sync .offset.moved { color: var(--orca-foreground); }
 .lyrics-body {
   position: relative; margin-top: 6px; max-height: 230px; overflow-y: auto; text-align: center;
   padding: 36px 6px; scrollbar-width: none;
@@ -205,7 +215,14 @@ app.innerHTML = `
   <section class="lyrics" id="lyrics" hidden>
     <div class="lyrics-head">
       <span>Lyrics</span>
-      <button class="link" id="lyrics-toggle" aria-controls="lyrics-body" aria-expanded="true">Hide lyrics</button>
+      <span class="lyrics-tools">
+        <span class="sync" id="lyrics-sync" hidden>
+          <button id="lyrics-earlier" title="Show the lyrics earlier" aria-label="Show the lyrics earlier">−</button>
+          <button class="offset" id="lyrics-offset" title="Lyrics timing for this song. Click to reset.">Timing</button>
+          <button id="lyrics-later" title="Show the lyrics later" aria-label="Show the lyrics later">+</button>
+        </span>
+        <button class="link" id="lyrics-toggle" aria-controls="lyrics-body" aria-expanded="true">Hide lyrics</button>
+      </span>
     </div>
     <div class="lyrics-body" id="lyrics-body"></div>
     <div class="lyrics-credit" id="lyrics-credit">Lyrics from LRCLIB</div>
@@ -251,6 +268,8 @@ const el = {
   lyricsToggle: $<HTMLButtonElement>('lyrics-toggle'),
   lyricsBody: $('lyrics-body'),
   lyricsCredit: $('lyrics-credit'),
+  lyricsSync: $('lyrics-sync'),
+  lyricsOffset: $<HTMLButtonElement>('lyrics-offset'),
   disconnect: $<HTMLButtonElement>('disconnect')
 }
 
@@ -267,8 +286,35 @@ let lyricLines: HTMLElement[] = []
 /** Per line: its word spans and when each word is sung. */
 let lyricWords: { spans: HTMLElement[]; timing: KaraokeWord[] }[] = []
 let lineIndex = -2
-let progressMs = 0
-let progressAt = 0
+
+/**
+ * The song position the lyrics follow: the last reading, moved on by the time since it was taken.
+ * The Spotify app on this Mac gives exact readings; the Web API's are used when it cannot.
+ */
+let clock = { trackId: '', positionMs: 0, at: 0, playing: false }
+let lastLocalAt = 0
+/** Per song, how many ms later than LRCLIB's times to show the lyrics. Kept in plugin storage. */
+let offsets: Record<string, number> = {}
+const OFFSET_STEP = 250
+
+function readClock(): number {
+  return clock.positionMs + (clock.playing ? Date.now() - clock.at : 0)
+}
+
+function syncClock(trackId: string, positionMs: number, sampledAt: number, playing: boolean, local: boolean): void {
+  const sameTrack = clock.trackId === trackId
+  if (local) lastLocalAt = Date.now()
+  // A fresh reading from this Mac beats the Web API's, unless the API reports a pause or play.
+  else if (sameTrack && clock.playing === playing && Date.now() - lastLocalAt < 4000) return
+  if (sameTrack && clock.playing === playing) {
+    const predicted = clock.positionMs + (playing ? sampledAt - clock.at : 0)
+    // Small differences are reading noise; following them would make the fill twitch.
+    if (Math.abs(predicted - positionMs) < 120) return
+  }
+  clock = { trackId, positionMs, at: sampledAt, playing }
+}
+
+const offsetFor = (id: string | undefined) => (id ? (offsets[id] ?? 0) : 0)
 
 function render(next: PlayerState): void {
   current = next
@@ -306,8 +352,7 @@ function render(next: PlayerState): void {
 
   void showArt(track?.artUrl ?? null)
 
-  progressMs = next.progressMs
-  progressAt = performance.now()
+  if (track) syncClock(track.id, next.progressMs, next.sampledAt, next.playing, false)
   renderLyrics()
 }
 
@@ -318,6 +363,7 @@ function renderLyrics(): void {
   el.lyricsToggle.setAttribute('aria-expanded', String(showLyrics))
   el.lyricsBody.hidden = !showLyrics
   el.lyricsCredit.hidden = !showLyrics || !lyrics || lyrics.kind === 'none'
+  renderOffset()
   if (!track || track.episode || !showLyrics) return
   if (lyricsFor !== track.id) void loadLyrics(track)
   else tick()
@@ -370,6 +416,8 @@ async function loadLyrics(track: SpotifyTrack): Promise<void> {
     lyricLines = Array.from(el.lyricsBody.querySelectorAll('p'))
     lineIndex = -2
     el.lyricsBody.scrollTop = 0
+    renderOffset()
+    void pollPosition()
     tick()
   } else if (found.kind === 'plain') setLyricsBody('plain', found.text)
   else if (found.kind === 'instrumental') setLyricsBody('note', 'Instrumental')
@@ -388,8 +436,8 @@ function setLyricsBody(kind: 'note' | 'plain', text: string): void {
 /** Highlights the line being sung, fills its words as they are sung, and keeps it centered. */
 function tick(): void {
   if (!showLyrics || lyrics?.kind !== 'synced' || !current) return
-  const position = progressMs + (current.playing ? performance.now() - progressAt : 0)
-  const index = currentLine(lyrics.lines, position + 150)
+  const position = readClock() - offsetFor(current.track?.id)
+  const index = currentLine(lyrics.lines, position + 100)
   const words = lyricWords[index]
   if (words) {
     words.timing.forEach((word, w) => {
@@ -410,6 +458,43 @@ function tick(): void {
     top: line.offsetTop - el.lyricsBody.clientHeight / 2 + line.offsetHeight / 2,
     behavior: 'smooth'
   })
+}
+
+function renderOffset(): void {
+  const synced = showLyrics && lyrics?.kind === 'synced' && !!current?.track
+  el.lyricsSync.hidden = !synced
+  const offset = offsetFor(current?.track?.id)
+  el.lyricsOffset.textContent =
+    offset === 0 ? 'Timing' : `${offset < 0 ? '−' : '+'}${Math.abs(offset / 1000).toFixed(2).replace(/0$/, '')}s`
+  el.lyricsOffset.classList.toggle('moved', offset !== 0)
+}
+
+/** Moves this song's lyrics earlier (negative) or later; 0 resets. Remembered per song. */
+async function nudge(delta: number | 'reset'): Promise<void> {
+  const id = current?.track?.id
+  if (!id) return
+  const next = delta === 'reset' ? 0 : Math.max(-10_000, Math.min(10_000, offsetFor(id) + delta))
+  const updated = { ...offsets }
+  delete updated[id]
+  if (next !== 0) updated[id] = next
+  // Keep the newest 300 songs.
+  offsets = Object.fromEntries(Object.entries(updated).slice(-300))
+  lineIndex = -2
+  renderOffset()
+  try {
+    await orca.storage.set('lyricsOffsets', offsets)
+  } catch {
+    // The nudge still applies until the panel closes.
+  }
+}
+
+/** Takes an exact reading from the Spotify app when it plays on this Mac. */
+async function pollPosition(): Promise<void> {
+  const track = current?.track
+  if (!showLyrics || lyrics?.kind !== 'synced' || !track || !current?.device?.isThisMac) return
+  const local = await orca.plugin.request('player.position').catch(() => null)
+  if (!local || local.trackId !== current?.track?.id) return
+  syncClock(local.trackId, local.positionMs, local.sampledAt, local.playing, true)
 }
 
 async function setShowLyrics(value: boolean): Promise<void> {
@@ -491,8 +576,10 @@ async function refresh(): Promise<void> {
 async function control(action: PlayerAction): Promise<void> {
   if (busy || !current) return
   busy = true
-  // Spin or stop right away; the worker's answer corrects it.
-  if (action === 'play' || action === 'pause') render({ ...current, playing: action === 'play' })
+  // Spin or stop right away, from where the song is now; the worker's answer corrects it.
+  if (action === 'play' || action === 'pause') {
+    render({ ...current, playing: action === 'play', progressMs: readClock(), sampledAt: Date.now() })
+  }
   try {
     // Play may first start Spotify on this Mac, which takes a few seconds.
     const next = await orca.plugin.request('player.control', { action }, { timeoutMs: 45_000 })
@@ -541,6 +628,9 @@ async function connect(clientId?: string): Promise<void> {
 
 el.toMac.addEventListener('click', () => void moveToMac())
 el.lyricsToggle.addEventListener('click', () => void setShowLyrics(!showLyrics))
+$('lyrics-earlier').addEventListener('click', () => void nudge(-OFFSET_STEP))
+$('lyrics-later').addEventListener('click', () => void nudge(OFFSET_STEP))
+el.lyricsOffset.addEventListener('click', () => void nudge('reset'))
 el.previous.addEventListener('click', () => void control('previous'))
 el.next.addEventListener('click', () => void control('next'))
 el.toggle.addEventListener('click', () => void control(current?.playing ? 'pause' : 'play'))
@@ -567,6 +657,7 @@ orca.plugin.on('player.changed', (state) => render(state))
 
 // Poll only while the panel is visible: Spotify has no push API for playback.
 let timer: ReturnType<typeof setInterval> | undefined
+let positionTimer: ReturnType<typeof setInterval> | undefined
 let frame = 0
 function animate(): void {
   tick()
@@ -574,12 +665,24 @@ function animate(): void {
 }
 function schedule(): void {
   clearInterval(timer)
+  clearInterval(positionTimer)
   cancelAnimationFrame(frame)
   if (document.visibilityState !== 'visible') return
   timer = setInterval(() => void refresh(), POLL_MS)
+  positionTimer = setInterval(() => void pollPosition(), 1500)
   // Every frame, so the karaoke fill moves smoothly with the singer.
   frame = requestAnimationFrame(animate)
 }
+
+void orca.storage.get('lyricsOffsets').then((value) => {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    offsets = Object.fromEntries(
+      Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+    )
+    lineIndex = -2
+    renderOffset()
+  }
+})
 
 void orca.settings.get('showLyrics').then((value) => {
   if (typeof value === 'boolean' && value !== showLyrics) {

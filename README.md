@@ -64,6 +64,7 @@ Orca shows what the plugin may do and asks you to approve it:
 | Runs its own Node.js worker | Talks to Spotify, serves the agent tools and runs the login callback. |
 | Its own settings | Your Spotify Client ID and the login port. |
 | Its own encrypted secrets | Your Spotify login tokens. |
+| Its own storage | Per-song lyrics timing you set with the − and + buttons. |
 
 ## Set up
 
@@ -92,6 +93,9 @@ Play something in Spotify on any device. The panel shows the song and spins the 
 - **Play on this Mac** appears when the music plays on another device, such as your phone. It moves the sound to your Mac and starts the Spotify app there if it is closed.
 - **Play** with nothing playing anywhere starts on your Mac.
 - **Lyrics** sit at the bottom. With time-synced lyrics, the line being sung stays in the middle and fills in word by word. Most lyrics are timed per line, so the plugin spreads each line over its words by length and finishes before long instrumental breaks; lyrics timed per word follow those times exactly. When only plain lyrics exist, they show as text you can scroll. **Hide lyrics** and **Show lyrics** switch them off and on.
+- **Timing.** When the music plays on this Mac, the lyrics follow the Spotify app's own position, read every 1.5 seconds, so they stay with the singer. If a song's lyrics run early or late anyway, usually because they were timed to another recording, press **−** to show them earlier or **+** to show them later, a quarter second at a time. The panel remembers it for that song; click the value to reset it.
+
+The first time lyrics follow the Spotify app, macOS asks whether Orca may control Spotify. Allow it for the most exact timing. If you don't, the lyrics follow Spotify's Web API, which is close but can drift by up to a second.
 
 ### From an agent prompt
 
@@ -138,6 +142,7 @@ Change these in Orca's Settings, under the plugin.
 - **No client secret.** The login uses OAuth with PKCE, made for apps that cannot keep a secret.
 - **Tokens stay on your machine.** They live in the plugin's encrypted secrets in Orca. **Disconnect Spotify** deletes them.
 - **Spotify, and LRCLIB for lyrics.** The plugin talks to Spotify's accounts, Web API and image servers. While lyrics are shown, it also asks [LRCLIB](https://lrclib.net), a free and open lyrics database, for the song's lyrics, sending only its title, artist, album and length. Hide the lyrics and no request goes to LRCLIB.
+- **Reading the Spotify app.** On a Mac, while synced lyrics are shown and music plays there, the plugin asks the Spotify app for its position and current song with AppleScript. It never starts Spotify for this and reads nothing else.
 - **Local servers only.** The login callback (port 8888, only while you log in) and the agent tools (port 39417) listen on `127.0.0.1`. The tool server refuses requests from web pages.
 - **Narrow Spotify access.** It asks for reading and controlling playback, nothing about your library or profile.
 
@@ -150,6 +155,7 @@ Change these in Orca's Settings, under the plugin.
 | "The Spotify app on this Mac is still starting" | Spotify took a while to launch. Try again in a moment. |
 | "Port 8888 is busy" | Change **Login callback port** in the settings, and the Redirect URI in your Spotify app to match. |
 | `INVALID_CLIENT: Invalid redirect URI` in the browser | The Redirect URI in your Spotify app must match the one the panel shows, character for character. |
+| Lyrics run ahead of or behind the singer | Press **−** or **+** next to **Hide lyrics** until they match. If macOS asked whether Orca may control Spotify and you said no, allow it in System Settings, under Privacy & Security, then Automation. |
 | "No lyrics found for this song" | LRCLIB has no lyrics for it yet. Anyone can add lyrics at [lrclib.net](https://lrclib.net). |
 | The agent has no `spotify` tools | Open a new agent tab after approving the plugin, or run the `claude mcp add` command above. |
 | Anything else | `orca plugin logs rsedano.spotify-cd` shows what the plugin logged. |
