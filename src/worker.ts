@@ -22,6 +22,7 @@ import {
   type SpotifyDevice,
   type SpotifyPlayback
 } from './spotify'
+import { startMcpServer, type McpTool } from './mcp'
 
 const REFRESH = 'refreshToken'
 const ACCESS = 'accessToken'
@@ -40,6 +41,8 @@ const run = (file: string, args: string[]) =>
 
 /** What the worker asks of the Mac itself; tests replace it so nothing is launched. */
 export const system = {
+  /** Must match `contributes.mcpServers[0].url` in orca-plugin.json. */
+  mcpPort: 39417,
   /** The names Spotify may give this Mac's device. */
   async macNames(): Promise<string[]> {
     const names = [hostname()]
@@ -72,11 +75,26 @@ type PendingLogin = {
 
 /** The login callback server, closed when Orca stops the worker. */
 let openServer: Server | null = null
+/** The MCP server agents call, and the timer that keeps the status bar current. */
+let mcpServer: Server | null = null
+let statusTimer: ReturnType<typeof setInterval> | null = null
 
 export function deactivate(): void {
-  openServer?.close()
+  for (const server of [openServer, mcpServer]) {
+    server?.close()
+    server?.closeAllConnections()
+  }
   openServer = null
+  mcpServer = null
+  if (statusTimer) clearInterval(statusTimer)
+  statusTimer = null
 }
+
+const STATUS_ID = 'now-playing'
+const STATUS_POLL_MS = 15_000
+
+type SearchKind = 'track' | 'album' | 'artist' | 'playlist'
+type SearchHit = { uri: string; name: string; by: string; kind: SearchKind }
 
 export default function activate(orca: OrcaWorkerApi): void {
   let pending: PendingLogin | null = null
@@ -208,29 +226,31 @@ export default function activate(orca: OrcaWorkerApi): void {
     return device
   }
 
+  /** This Mac's Spotify device, starting the Spotify app (or web player) when it is missing. */
+  async function ensureMac(): Promise<SpotifyDevice> {
+    let device = await findMac()
+    if (device) return device
+    const started = await system.startPlayer()
+    if (started === 'none') throw fail('no_device', 'Open Spotify on this Mac, then try again.')
+    const until = Date.now() + DEVICE_WAIT_MS
+    while (!device && Date.now() < until) {
+      await sleep(1000)
+      device = await findMac()
+    }
+    if (device) return device
+    throw fail(
+      'no_device',
+      started === 'app'
+        ? 'The Spotify app on this Mac is still starting. Try again in a moment.'
+        : 'Log in to the Spotify web player that opened in your browser, then try again. The Spotify app for Mac works best.'
+    )
+  }
+
   /** Moves playback to this Mac, starting Spotify there first when it is not running. */
   async function toMac(): Promise<PlayerState> {
     let message: string | null = null
     try {
-      let device = await findMac()
-      if (!device) {
-        const started = await system.startPlayer()
-        if (started === 'none') {
-          return { ...(await state()), message: 'Open Spotify on this Mac, then try again.' }
-        }
-        const until = Date.now() + DEVICE_WAIT_MS
-        while (!device && Date.now() < until) {
-          await sleep(1000)
-          device = await findMac()
-        }
-        if (!device) {
-          message =
-            started === 'app'
-              ? 'The Spotify app on this Mac is still starting. Press again in a moment.'
-              : 'Log in to the Spotify web player that opened in your browser, then press again. The Spotify app for Mac works best.'
-          return { ...(await state()), message }
-        }
-      }
+      const device = await ensureMac()
       const response = await api('PUT', '/me/player', { device_ids: [device.id], play: true })
       if (!response.ok) message = await apiError(response)
     } catch (error) {
@@ -242,7 +262,28 @@ export default function activate(orca: OrcaWorkerApi): void {
     return message ? { ...next, message } : next
   }
 
+  let lastStatus = ''
+  /** Shows the song in Orca's status bar; pressing it plays or pauses. */
+  function showStatus(next: PlayerState): void {
+    const track = next.connection === 'connected' ? next.track : null
+    const text = track ? `${track.name} · ${track.artists}`.slice(0, 48) : 'Spotify'
+    const tooltip = track
+      ? `${next.playing ? 'Playing' : 'Paused'}${next.device ? ` on ${next.device.isThisMac ? 'this Mac' : next.device.name}` : ''}. Click to ${next.playing ? 'pause' : 'play'}.`
+      : 'Spotify CD: nothing playing'
+    const icon = next.playing ? 'pause' : 'play'
+    const key = `${text}|${tooltip}|${icon}`
+    if (key === lastStatus) return
+    lastStatus = key
+    orca.host.call('statusBar.update', { id: STATUS_ID, text, tooltip, icon }).catch(() => {})
+  }
+
   async function state(): Promise<PlayerState> {
+    const next = await readState()
+    showStatus(next)
+    return next
+  }
+
+  async function readState(): Promise<PlayerState> {
     const { clientId, redirectUri } = await config()
     const base: PlayerState = {
       connection: 'connected',
@@ -355,7 +396,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('player.state', () => state())
 
-  orca.panels.handle('player.control', async ({ action }) => {
+  orca.panels.handle('player.control', ({ action }) => control(action))
+
+  async function control(action: PlayerAction): Promise<PlayerState> {
     const route = {
       play: ['PUT', '/me/player/play'],
       pause: ['PUT', '/me/player/pause'],
@@ -380,7 +423,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (message) return { ...next, message }
     if (action === 'play' || action === 'pause') return { ...next, playing: action === 'play' }
     return next
-  })
+  }
 
   orca.panels.handle('player.toMac', () => toMac())
 
@@ -407,6 +450,183 @@ export default function activate(orca: OrcaWorkerApi): void {
     lastMessage = null
     return state()
   })
+
+  // ---- Agents: search and play from a prompt, through the MCP server Orca offers them ----
+
+  async function requireLogin(): Promise<void> {
+    const current = await readState()
+    if (current.connection !== 'connected') {
+      throw fail('logged_out', 'Spotify is not connected. Open the Spotify CD panel in Orca and connect first.')
+    }
+  }
+
+  async function search(query: string, kind: SearchKind, limit: number): Promise<SearchHit[]> {
+    const params = new URLSearchParams({ q: query, type: kind, limit: String(limit) })
+    const response = await api('GET', `/search?${params.toString()}`)
+    if (!response.ok) throw fail('search_failed', await apiError(response))
+    const body = (await response.json()) as Record<
+      string,
+      { items?: (Record<string, unknown> | null)[] } | undefined
+    >
+    const names = (list: unknown) =>
+      Array.isArray(list)
+        ? list.map((item) => String((item as { name?: unknown }).name ?? '')).filter(Boolean).join(', ')
+        : ''
+    return (body[`${kind}s`]?.items ?? [])
+      .filter((item): item is Record<string, unknown> => !!item && typeof item.uri === 'string')
+      .map((item) => ({
+        uri: item.uri as string,
+        name: String(item.name ?? ''),
+        kind,
+        by:
+          kind === 'playlist'
+            ? String((item.owner as { display_name?: unknown } | undefined)?.display_name ?? '')
+            : kind === 'artist'
+              ? ''
+              : names(item.artists)
+      }))
+  }
+
+  const describeHit = (hit: SearchHit) => `${hit.name}${hit.by ? ` by ${hit.by}` : ''}`
+
+  async function pick(args: Record<string, unknown>): Promise<SearchHit> {
+    const kind = (['track', 'album', 'artist', 'playlist'] as const).includes(args.type as SearchKind)
+      ? (args.type as SearchKind)
+      : 'track'
+    if (typeof args.uri === 'string' && /^spotify:(track|album|artist|playlist|episode):\w+$/.test(args.uri)) {
+      return { uri: args.uri, name: args.uri, by: '', kind }
+    }
+    const query = String(args.query ?? '').trim()
+    if (!query) throw fail('invalid_params', 'Give a query, such as "Midnight City M83", or a spotify: uri.')
+    const [hit] = await search(query, kind, 1)
+    if (!hit) throw fail('not_found', `Spotify found no ${kind} for "${query}".`)
+    return hit
+  }
+
+  /** Tells open panels and the status bar after Spotify has had a moment to catch up. */
+  function announce(): void {
+    setTimeout(() => {
+      void state().then((next) => orca.panels.post('player.changed', next))
+    }, 800)
+  }
+
+  const queryArgs = {
+    query: { type: 'string', description: 'What to search for, such as "Midnight City M83".' },
+    uri: { type: 'string', description: 'A spotify: uri from spotify_search, used instead of query.' },
+    type: {
+      type: 'string',
+      enum: ['track', 'album', 'artist', 'playlist'],
+      description: 'What to look for. Defaults to track.'
+    }
+  }
+
+  const tools: McpTool[] = [
+    {
+      name: 'spotify_play',
+      description:
+        'Play a song on Spotify through this Mac\'s speakers, starting the Spotify app if needed. ' +
+        'Searches for the query and plays the best match; type album, artist or playlist plays that instead. ' +
+        'Needs Spotify Premium.',
+      inputSchema: { type: 'object', properties: queryArgs },
+      async run(args) {
+        await requireLogin()
+        const hit = await pick(args)
+        const device = await ensureMac()
+        const body = /^spotify:(track|episode):/.test(hit.uri) ? { uris: [hit.uri] } : { context_uri: hit.uri }
+        const response = await api('PUT', `/me/player/play?device_id=${encodeURIComponent(device.id ?? '')}`, body)
+        if (!response.ok) throw fail('play_failed', await apiError(response))
+        announce()
+        return `Playing ${describeHit(hit)} on this Mac.`
+      }
+    },
+    {
+      name: 'spotify_queue',
+      description: 'Add a song to the Spotify queue so it plays after the current one.',
+      inputSchema: { type: 'object', properties: { query: queryArgs.query, uri: queryArgs.uri } },
+      async run(args) {
+        await requireLogin()
+        const hit = await pick({ ...args, type: 'track' })
+        const response = await api('POST', `/me/player/queue?uri=${encodeURIComponent(hit.uri)}`)
+        if (!response.ok) throw fail('queue_failed', await apiError(response))
+        return `Queued ${describeHit(hit)}.`
+      }
+    },
+    {
+      name: 'spotify_search',
+      description: 'Search Spotify and list matches with their spotify: uris, to choose one for spotify_play.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: queryArgs.query,
+          type: queryArgs.type,
+          limit: { type: 'integer', minimum: 1, maximum: 10, description: 'How many results. Defaults to 5.' }
+        },
+        required: ['query']
+      },
+      async run(args) {
+        await requireLogin()
+        const kind = (args.type as SearchKind) ?? 'track'
+        const limit = Math.min(10, Math.max(1, Number(args.limit) || 5))
+        const hits = await search(String(args.query ?? ''), kind, limit)
+        if (hits.length === 0) return 'No matches.'
+        return hits.map((hit, index) => `${index + 1}. ${describeHit(hit)} (${hit.uri})`).join('\n')
+      }
+    },
+    {
+      name: 'spotify_control',
+      description:
+        'Control Spotify playback: play, pause, next, previous, or to_mac to move the sound from another device (such as an iPhone) to this Mac.',
+      inputSchema: {
+        type: 'object',
+        properties: { action: { type: 'string', enum: ['play', 'pause', 'next', 'previous', 'to_mac'] } },
+        required: ['action']
+      },
+      async run(args) {
+        await requireLogin()
+        const action = String(args.action)
+        if (!['play', 'pause', 'next', 'previous', 'to_mac'].includes(action)) {
+          throw fail('invalid_params', `Unknown action: ${action}`)
+        }
+        const next = action === 'to_mac' ? await toMac() : await control(action as PlayerAction)
+        orca.panels.post('player.changed', next)
+        if (next.message) throw fail('control_failed', next.message)
+        return next.track
+          ? `${next.playing ? 'Playing' : 'Paused'}: ${next.track.name} by ${next.track.artists}${next.device ? ` on ${next.device.isThisMac ? 'this Mac' : next.device.name}` : ''}.`
+          : 'Done.'
+      }
+    },
+    {
+      name: 'spotify_now_playing',
+      description: 'Say what Spotify is playing now and on which device.',
+      inputSchema: { type: 'object', properties: {} },
+      async run() {
+        const now = await state()
+        if (now.connection !== 'connected') return 'Spotify is not connected. Connect it in the Spotify CD panel in Orca.'
+        if (!now.track) return now.message ?? 'Nothing is playing.'
+        return `${now.playing ? 'Playing' : 'Paused'}: ${now.track.name} by ${now.track.artists} (album ${now.track.album})${now.device ? ` on ${now.device.isThisMac ? 'this Mac' : now.device.name}` : ''}.`
+      }
+    }
+  ]
+
+  mcpServer = startMcpServer({
+    port: system.mcpPort,
+    tools,
+    info: { name: 'spotify-cd', version: '0.2.0' },
+    log: (message) => orca.log(message)
+  })
+
+  orca.commands.register('toggle', async () => {
+    const now = await state()
+    const next = await control(now.playing ? 'pause' : 'play')
+    orca.panels.post('player.changed', next)
+    return next.message ?? (next.playing ? 'Playing' : 'Paused')
+  })
+
+  // The status bar item keeps this worker running, so the MCP server stays up for agents.
+  statusTimer = setInterval(() => {
+    void orca.secrets.get(REFRESH).then((token) => (token ? state() : null)).catch(() => {})
+  }, STATUS_POLL_MS)
+  void state().catch(() => {})
 }
 
 function respond(response: import('node:http').ServerResponse, text: string): void {

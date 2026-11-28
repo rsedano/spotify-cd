@@ -1,11 +1,13 @@
 // Runs src/worker.ts's activate(orca) over a mock host, with Spotify's HTTP API stubbed.
+import { request as httpRequest } from 'node:http'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
 
 const CLIENT = '0123456789abcdef0123456789abcdef'
 const MAC_NAME = 'Alex’s MacBook Pro'
 
-// Never run scutil or launch Spotify from tests.
+// Never run scutil, launch Spotify or take the real MCP port from tests.
+main.system.mcpPort = 40_000 + Math.floor(Math.random() * 20_000)
 let started: string[] = []
 main.system.macNames = async () => [MAC_NAME]
 main.system.startPlayer = async () => {
@@ -189,5 +191,99 @@ test('asks to open Spotify when this Mac has no player and none can start', asyn
   const state = await worker.request('player.toMac')
   assert.deepEqual(started, ['start'])
   assert.match(state.message ?? '', /Open Spotify on this Mac/)
+  await worker.deactivate()
+})
+
+/** Calls the worker's MCP server as an agent would. */
+function rpc(body: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest(
+      {
+        host: '127.0.0.1',
+        port: main.system.mcpPort,
+        path: '/mcp',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }
+      },
+      (response) => {
+        let text = ''
+        response.on('data', (chunk) => (text += chunk))
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, body: text ? JSON.parse(text) : null }))
+      }
+    )
+    request.on('error', reject)
+    request.end(JSON.stringify(body))
+  })
+}
+
+const listening = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+test('agents can list the Spotify tools; browsers are refused', async () => {
+  stubSpotify({ 'GET /v1/me/player': () => new Response(null, { status: 204 }) })
+  const worker = await mountWorker(main, {
+    host: mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn })
+  })
+  await listening()
+  const init = await rpc({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } }
+  })
+  assert.equal(init.body.result.protocolVersion, '2025-06-18')
+  assert.equal((await rpc({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202)
+  const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+  assert.deepEqual(
+    list.body.result.tools.map((tool: { name: string }) => tool.name),
+    ['spotify_play', 'spotify_queue', 'spotify_search', 'spotify_control', 'spotify_now_playing']
+  )
+  const browser = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, { Origin: 'https://evil.example' })
+  assert.equal(browser.status, 403)
+  await worker.deactivate()
+})
+
+test('spotify_play searches and plays the best match on this Mac', async () => {
+  const calls = stubSpotify({
+    'GET /v1/me/player': () => new Response(null, { status: 204 }),
+    'GET /v1/search': () =>
+      json({
+        tracks: {
+          items: [{ uri: 'spotify:track:abc', name: 'Midnight City', artists: [{ name: 'M83' }] }]
+        }
+      }),
+    'GET /v1/me/player/devices': () => json({ devices: [phone, mac] }),
+    'PUT /v1/me/player/play': () => new Response(null, { status: 204 })
+  })
+  const worker = await mountWorker(main, {
+    host: mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn })
+  })
+  await listening()
+  const answer = await rpc({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'spotify_play', arguments: { query: 'midnight city m83' } }
+  })
+  assert.equal(answer.body.result.isError, undefined)
+  assert.equal(answer.body.result.content[0].text, 'Playing Midnight City by M83 on this Mac.')
+  const searchCall = calls.find((call) => call.url.includes('/v1/search'))
+  assert.equal(new URL(searchCall?.url ?? '').searchParams.get('q'), 'midnight city m83')
+  const play = calls.find((call) => call.method === 'PUT' && call.url.includes('/me/player/play'))
+  assert.equal(new URL(play?.url ?? '').searchParams.get('device_id'), 'm')
+  assert.deepEqual(JSON.parse(play?.body ?? '{}'), { uris: ['spotify:track:abc'] })
+  await worker.deactivate()
+})
+
+test('tools say so when Spotify is not connected', async () => {
+  const worker = await mountWorker(main, { host: mockHost({ settings: { clientId: CLIENT } }) })
+  await listening()
+  const answer = await rpc({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'spotify_play', arguments: { query: 'anything' } }
+  })
+  assert.equal(answer.body.result.isError, true)
+  assert.match(answer.body.result.content[0].text, /not connected/)
   await worker.deactivate()
 })

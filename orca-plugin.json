@@ -2,10 +2,10 @@
   "manifestVersion": 2,
   "id": "spotify-cd",
   "name": "Spotify CD",
-  "version": "0.1.0",
-  "description": "A spinning CD that shows the album art and name of the song playing on your Spotify account, with play, pause, next and previous.",
+  "version": "0.2.0",
+  "description": "A spinning CD that shows the album art and name of the song playing on your Spotify account, with play, pause, next and previous, and tools so agents can play songs you ask for.",
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.276"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -39,10 +39,35 @@
         "minimum": 1024,
         "maximum": 65535
       }
+    ],
+    "commands": [
+      {
+        "id": "toggle",
+        "title": "Spotify CD: Play or pause"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "now-playing",
+        "text": "Spotify",
+        "icon": "play",
+        "tooltip": "Spotify CD",
+        "command": "toggle"
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "spotify",
+        "url": "http://127.0.0.1:39417/mcp"
+      }
     ]
   },
   "capabilities": [
-    { "kind": "settings:own" },
-    { "kind": "secrets:own" }
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "secrets:own"
+    }
   ]
 }
