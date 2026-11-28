@@ -1,14 +1,51 @@
 # Spotify CD
 
-A right-sidebar panel (`src/panel.tsx`) and the plugin's own worker (`src/worker.ts`). The panel asks with `plugin.request`, the worker answers with `orca.panels.handle`, keeps the total in `orca.storage` and tells every open panel with `orca.panels.post`; `src/protocol.ts` types both sides. Orca transpiles both files when they load, so there is no build step: save and the panel or worker reloads (a worker reload drops its in-memory state, so keep what must last in storage). `orca plugin test .` runs `src/panel.test.tsx` and `src/worker.test.ts` in Node with `orca/testing`, and `orca plugin check .` renders the panel with the worker in each `src/panel.check.ts` scenario; `npx tsc -p .` type-checks against the typings `orca plugin types .` writes to `.orca/types/`. With the folder loaded, `orca plugin dev request . counter.add --data '{"by":1}'` calls the worker as the panel does.
+An Orca sidebar panel that shows what you are playing on Spotify as a spinning CD:
+
+- The CD spins while a song plays and stops when you pause.
+- The album art is printed on the disc.
+- The song name sits on top of the CD, with the artist under it.
+- Previous, play/pause and next buttons control your active Spotify device.
+
+Play, pause, next and previous need **Spotify Premium**; Spotify refuses them for free accounts.
+Showing the song works on any account.
+
+## Set up
+
+1. Create an app at <https://developer.spotify.com/dashboard>.
+   - Pick **Web API**.
+   - Add the Redirect URI `http://127.0.0.1:8888/callback`.
+2. Load the plugin into Orca from this folder and approve it:
+
+   ```sh
+   orca plugin dev load .
+   ```
+
+   Orca prints what the plugin may do and the `--approve <fingerprint>` command to run.
+3. Open the **Spotify CD** panel in Orca's right sidebar.
+4. Paste the app's **Client ID** and press **Connect Spotify**, then log in in your browser.
+
+The login uses PKCE, so no client secret is stored anywhere. Tokens are kept in the plugin's
+encrypted secrets; **Disconnect Spotify** deletes them. If port 8888 is busy, change
+**Login callback port** in the plugin's settings and update the Redirect URI to match.
+
+## How it works
+
+| File | Role |
+| --- | --- |
+| `src/panel.ts` | The HTML panel: the CD, the title and the controls. It polls the worker every 3 s while visible. |
+| `src/worker.ts` | The Node worker: login callback server, token refresh, Web API calls and album art. |
+| `src/spotify.ts` | Pure helpers: PKCE, the login URL, mapping Spotify's player JSON. |
+| `src/protocol.ts` | The typed panel ↔ worker contract. |
+
+Panels cannot reach the network, so the worker downloads the album art and hands it to the panel
+as a `data:` URL. It only fetches from Spotify's image hosts.
 
 ## Develop
 
 ```sh
-orca plugin validate .
-orca plugin dev watch .    # loads this folder into Orca and prints its logs and reloads; Ctrl-C unloads it
+npm install           # TypeScript and Node typings, for type checking only
+npm run typecheck
+npm test              # orca plugin test .
+orca plugin dev watch .
 ```
-
-Orca names the publisher after where the plugin is installed from: the GitHub or GitLab owner of
-its repository, or `local` for a folder. See
-https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md.

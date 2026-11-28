@@ -3,7 +3,7 @@
   "id": "spotify-cd",
   "name": "Spotify CD",
   "version": "0.1.0",
-  "description": "A sidebar panel and the worker that answers it.",
+  "description": "A spinning CD that shows the album art and name of the song playing on your Spotify account, with play, pause, next and previous.",
   "engines": {
     "orca": ">=1.4.246"
   },
@@ -15,15 +15,34 @@
       {
         "id": "spotify-cd",
         "title": "Spotify CD",
-        "icon": "blocks",
-        "entry": "src/panel.tsx",
-        "ui": "components"
+        "icon": "play",
+        "entry": "src/panel.ts",
+        "ui": "html"
+      }
+    ],
+    "settings": [
+      {
+        "key": "clientId",
+        "title": "Spotify Client ID",
+        "description": "The Client ID of the app you created at developer.spotify.com/dashboard. No client secret is needed.",
+        "type": "string",
+        "default": "",
+        "maxLength": 64,
+        "placeholder": "32 hex characters"
+      },
+      {
+        "key": "port",
+        "title": "Login callback port",
+        "description": "Orca listens on http://127.0.0.1:<port>/callback while you log in. It must match the Redirect URI of your Spotify app.",
+        "type": "integer",
+        "default": 8888,
+        "minimum": 1024,
+        "maximum": 65535
       }
     ]
   },
   "capabilities": [
-    {
-      "kind": "storage:own"
-    }
+    { "kind": "settings:own" },
+    { "kind": "secrets:own" }
   ]
 }

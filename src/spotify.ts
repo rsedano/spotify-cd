@@ -1,0 +1,115 @@
+// Pure Spotify helpers: no Orca, no network. src/worker.ts calls them; src/spotify.test.ts tests them.
+import { createHash, randomBytes } from 'node:crypto'
+
+export const SCOPES = [
+  'user-read-playback-state',
+  'user-read-currently-playing',
+  'user-modify-playback-state'
+]
+
+export const ACCOUNTS = 'https://accounts.spotify.com'
+export const API = 'https://api.spotify.com/v1'
+
+export function redirectUriFor(port: number): string {
+  return `http://127.0.0.1:${port}/callback`
+}
+
+const base64Url = (bytes: Buffer): string => bytes.toString('base64url')
+
+/** A PKCE verifier, its S256 challenge and a state value for one login. */
+export function createPkce(): { verifier: string; challenge: string; state: string } {
+  const verifier = base64Url(randomBytes(48))
+  const challenge = base64Url(createHash('sha256').update(verifier).digest())
+  return { verifier, challenge, state: base64Url(randomBytes(16)) }
+}
+
+export function buildAuthorizeUrl(options: {
+  clientId: string
+  redirectUri: string
+  challenge: string
+  state: string
+}): string {
+  const params = new URLSearchParams({
+    client_id: options.clientId,
+    response_type: 'code',
+    redirect_uri: options.redirectUri,
+    code_challenge_method: 'S256',
+    code_challenge: options.challenge,
+    state: options.state,
+    scope: SCOPES.join(' ')
+  })
+  return `${ACCOUNTS}/authorize?${params.toString()}`
+}
+
+export const isClientId = (value: string): boolean => /^[0-9a-f]{32}$/i.test(value)
+
+type SpotifyImage = { url?: unknown; width?: unknown }
+type SpotifyItem = {
+  id?: unknown
+  name?: unknown
+  type?: unknown
+  artists?: { name?: unknown }[]
+  album?: { name?: unknown; images?: SpotifyImage[] }
+  show?: { name?: unknown; publisher?: unknown; images?: SpotifyImage[] }
+  images?: SpotifyImage[]
+}
+export type SpotifyPlayback = { is_playing?: unknown; item?: SpotifyItem | null }
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+/** The image closest to 300 px wide: sharp on the disc and small enough to send to the panel. */
+export function pickImage(images: SpotifyImage[] | undefined): string | null {
+  const usable = (images ?? []).filter((image) => typeof image.url === 'string')
+  if (usable.length === 0) return null
+  const width = (image: SpotifyImage) => (typeof image.width === 'number' ? image.width : 300)
+  usable.sort((a, b) => Math.abs(width(a) - 300) - Math.abs(width(b) - 300))
+  return usable[0].url as string
+}
+
+/** Maps GET /me/player to what the panel shows; null when nothing is loaded. */
+export function mapPlayback(playback: SpotifyPlayback | null): {
+  playing: boolean
+  track: SpotifyTrack | null
+} {
+  const item = playback?.item
+  if (!item) return { playing: false, track: null }
+  const episode = item.type === 'episode'
+  const track: SpotifyTrack = {
+    id: text(item.id),
+    name: text(item.name) || 'Unknown title',
+    artists: episode
+      ? text(item.show?.name) || text(item.show?.publisher)
+      : (item.artists ?? []).map((artist) => text(artist.name)).filter(Boolean).join(', '),
+    album: episode ? text(item.show?.name) : text(item.album?.name),
+    artUrl: episode
+      ? pickImage(item.images) ?? pickImage(item.show?.images)
+      : pickImage(item.album?.images)
+  }
+  return { playing: playback?.is_playing === true, track }
+}
+
+/** Only Spotify's image CDNs: the worker must not fetch arbitrary URLs for the panel. */
+export function isSpotifyImageUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    const host = url.hostname
+    return (
+      url.protocol === 'https:' &&
+      (host === 'i.scdn.co' || host.endsWith('.scdn.co') || host.endsWith('.spotifycdn.com'))
+    )
+  } catch {
+    return false
+  }
+}
+
+/** A sentence for a failed Web API call. */
+export function describeError(status: number, reason: string): string {
+  if (status === 404 || reason === 'NO_ACTIVE_DEVICE')
+    return 'No active device. Start playing something in the Spotify app first.'
+  if (reason === 'PREMIUM_REQUIRED')
+    return 'Spotify only allows play, pause, next and previous from apps for Premium accounts.'
+  if (status === 403) return 'Spotify refused that control right now.'
+  if (status === 429) return 'Spotify is rate limiting requests. Trying again shortly.'
+  if (status >= 500) return 'Spotify is not answering right now.'
+  return `Spotify answered ${status}${reason ? ` (${reason})` : ''}.`
+}
