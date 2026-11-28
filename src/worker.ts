@@ -1,7 +1,11 @@
 // The plugin's worker: Spotify login (PKCE through a loopback callback), playback state and
 // controls. Orca starts it on the panel's first plugin.request; a save restarts it, so tokens
 // live in orca.secrets and the Client ID in orca.settings.
+import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
+import { homedir, hostname } from 'node:os'
+import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
   ACCOUNTS,
@@ -9,10 +13,13 @@ import {
   buildAuthorizeUrl,
   createPkce,
   describeError,
+  findThisMac,
   isClientId,
   isSpotifyImageUrl,
   mapPlayback,
+  normalizeName,
   redirectUriFor,
+  type SpotifyDevice,
   type SpotifyPlayback
 } from './spotify'
 
@@ -21,6 +28,39 @@ const ACCESS = 'accessToken'
 const EXPIRES = 'accessExpiresAt'
 const LOGIN_WINDOW_MS = 5 * 60_000
 const ART_LIMIT = 700_000
+const DEVICE_WAIT_MS = 15_000
+const WEB_PLAYER = 'https://open.spotify.com'
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const run = (file: string, args: string[]) =>
+  new Promise<string>((resolve) =>
+    execFile(file, args, { timeout: 5000 }, (error, stdout) => resolve(error ? '' : stdout.trim()))
+  )
+
+/** What the worker asks of the Mac itself; tests replace it so nothing is launched. */
+export const system = {
+  /** The names Spotify may give this Mac's device. */
+  async macNames(): Promise<string[]> {
+    const names = [hostname()]
+    if (process.platform === 'darwin') {
+      names.push(await run('scutil', ['--get', 'ComputerName']))
+      names.push(await run('scutil', ['--get', 'LocalHostName']))
+    }
+    return names.filter(Boolean)
+  },
+  /** Starts the Spotify app, or Spotify's web player when the app is not installed. */
+  async startPlayer(): Promise<'app' | 'web' | 'none'> {
+    if (process.platform !== 'darwin') return 'none'
+    const installed = ['/Applications/Spotify.app', join(homedir(), 'Applications/Spotify.app')]
+    if (installed.some((path) => existsSync(path))) {
+      await run('open', ['-g', '-a', 'Spotify'])
+      return 'app'
+    }
+    await run('open', [WEB_PLAYER])
+    return 'web'
+  }
+}
 
 type Fail = Error & { code: string }
 const fail = (code: string, message: string): Fail => Object.assign(new Error(message), { code })
@@ -43,6 +83,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   let lastMessage: string | null = null
   let retryAfter = 0
   const art = new Map<string, string>()
+  let macNames: Promise<string[]> | null = null
+  let macId: string | null = null
 
   async function config(): Promise<{ clientId: string; port: number; redirectUri: string }> {
     const clientId = String((await orca.settings.get('clientId')) ?? '').trim()
@@ -106,20 +148,28 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   /** Calls the Web API, refreshing the token once on 401. */
-  async function api(method: string, path: string): Promise<Response> {
+  async function api(method: string, path: string, body?: unknown): Promise<Response> {
     if (Date.now() < retryAfter) throw fail('rate_limited', describeError(429, ''))
     let token = await accessToken()
     if (!token) throw fail('logged_out', 'Not connected to Spotify.')
     let response = await fetch(`${API}${path}`, {
       method,
-      headers: { Authorization: `Bearer ${token}` }
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
+      },
+      body: body === undefined ? undefined : JSON.stringify(body)
     })
     if (response.status === 401) {
       token = await accessToken(true)
       if (!token) throw fail('logged_out', 'Not connected to Spotify.')
       response = await fetch(`${API}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${token}` }
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
+        },
+        body: body === undefined ? undefined : JSON.stringify(body)
       })
     }
     if (response.status === 429) {
@@ -135,6 +185,63 @@ export default function activate(orca: OrcaWorkerApi): void {
     return describeError(response.status, body.error?.reason ?? body.error?.message ?? '')
   }
 
+  function names(): Promise<string[]> {
+    macNames ??= system.macNames()
+    return macNames
+  }
+
+  async function describeDevice(device: SpotifyDevice | undefined): Promise<PlayerDevice | null> {
+    if (!device?.name) return null
+    const own = new Set((await names()).map(normalizeName))
+    const isThisMac =
+      (!!macId && device.id === macId) ||
+      (device.type === 'Computer' && own.has(normalizeName(device.name)))
+    return { name: device.name, type: device.type ?? '', isThisMac }
+  }
+
+  async function findMac(): Promise<SpotifyDevice | null> {
+    const response = await api('GET', '/me/player/devices')
+    if (!response.ok) return null
+    const { devices } = (await response.json()) as { devices?: SpotifyDevice[] }
+    const device = findThisMac(devices ?? [], await names())
+    macId = device?.id ?? macId
+    return device
+  }
+
+  /** Moves playback to this Mac, starting Spotify there first when it is not running. */
+  async function toMac(): Promise<PlayerState> {
+    let message: string | null = null
+    try {
+      let device = await findMac()
+      if (!device) {
+        const started = await system.startPlayer()
+        if (started === 'none') {
+          return { ...(await state()), message: 'Open Spotify on this Mac, then try again.' }
+        }
+        const until = Date.now() + DEVICE_WAIT_MS
+        while (!device && Date.now() < until) {
+          await sleep(1000)
+          device = await findMac()
+        }
+        if (!device) {
+          message =
+            started === 'app'
+              ? 'The Spotify app on this Mac is still starting. Press again in a moment.'
+              : 'Log in to the Spotify web player that opened in your browser, then press again. The Spotify app for Mac works best.'
+          return { ...(await state()), message }
+        }
+      }
+      const response = await api('PUT', '/me/player', { device_ids: [device.id], play: true })
+      if (!response.ok) message = await apiError(response)
+    } catch (error) {
+      message = (error as Error).message
+    }
+    // Spotify takes a moment to report the new device.
+    if (!message) await sleep(700)
+    const next = await state()
+    return message ? { ...next, message } : next
+  }
+
   async function state(): Promise<PlayerState> {
     const { clientId, redirectUri } = await config()
     const base: PlayerState = {
@@ -142,6 +249,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       redirectUri,
       playing: false,
       track: null,
+      device: null,
       message: null
     }
     if (!isClientId(clientId)) return { ...base, connection: 'needs-client-id' }
@@ -152,9 +260,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       const response = await api('GET', '/me/player?additional_types=episode')
       if (response.status === 204) return base
       if (!response.ok) return { ...base, message: await apiError(response) }
-      const playback = (await response.json()) as SpotifyPlayback
+      const playback = (await response.json()) as SpotifyPlayback & { device?: SpotifyDevice }
       lastMessage = null
-      return { ...base, ...mapPlayback(playback) }
+      return { ...base, ...mapPlayback(playback), device: await describeDevice(playback.device) }
     } catch (error) {
       if ((error as Fail).code === 'logged_out') {
         return { ...base, connection: 'disconnected', message: lastMessage }
@@ -258,6 +366,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     let message: string | null = null
     try {
       const response = await api(route[0], route[1])
+      // Nothing is playing anywhere: start on this Mac rather than failing.
+      if (response.status === 404 && action === 'play') return toMac()
       if (!response.ok) message = await apiError(response)
     } catch (error) {
       message = (error as Error).message
@@ -271,6 +381,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (action === 'play' || action === 'pause') return { ...next, playing: action === 'play' }
     return next
   })
+
+  orca.panels.handle('player.toMac', () => toMac())
 
   orca.panels.handle('art.get', async ({ url }) => {
     if (!isSpotifyImageUrl(url)) throw fail('invalid_url', 'Not a Spotify image.')

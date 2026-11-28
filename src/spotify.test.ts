@@ -4,6 +4,7 @@ import {
   buildAuthorizeUrl,
   createPkce,
   describeError,
+  findThisMac,
   isClientId,
   isSpotifyImageUrl,
   mapPlayback,
@@ -86,4 +87,17 @@ test('client ids and error sentences', () => {
   assert.ok(!isClientId('nope'))
   assert.match(describeError(404, 'NO_ACTIVE_DEVICE'), /No active device/)
   assert.match(describeError(403, 'PREMIUM_REQUIRED'), /Premium/)
+})
+
+test('finds this Mac among Spotify devices', () => {
+  const phone = { id: 'p', name: 'iPhone', type: 'Smartphone' }
+  const mac = { id: 'm', name: 'Alex’s MacBook Pro', type: 'Computer' }
+  const other = { id: 'o', name: 'Work iMac', type: 'Computer' }
+  const web = { id: 'w', name: 'Web Player (Chrome)', type: 'Computer' }
+  const names = ["Alex's MacBook Pro", 'alexs-macbook-pro.local']
+  assert.equal(findThisMac([phone, other, mac, web], names)?.id, 'm')
+  assert.equal(findThisMac([phone, { ...mac, name: 'Something else' }], names)?.id, 'm')
+  assert.equal(findThisMac([phone, web], names)?.id, 'w')
+  assert.equal(findThisMac([phone], names), null)
+  assert.equal(findThisMac([phone, { ...mac, is_restricted: true }], names), null)
 })

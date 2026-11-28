@@ -113,3 +113,37 @@ export function describeError(status: number, reason: string): string {
   if (status >= 500) return 'Spotify is not answering right now.'
   return `Spotify answered ${status}${reason ? ` (${reason})` : ''}.`
 }
+
+export type SpotifyDevice = {
+  id?: string | null
+  name?: string
+  type?: string
+  is_active?: boolean
+  is_restricted?: boolean
+}
+
+/** Lower case, straight apostrophes and no `.local`/`.lan` suffix, so names compare reliably. */
+export const normalizeName = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[‘’ʼ]/g, "'")
+    .replace(/\.(local|lan)$/, '')
+    .trim()
+
+const isWebPlayer = (device: SpotifyDevice) => /^web player/i.test(device.name ?? '')
+
+/**
+ * The Spotify Connect device that plays through this Mac: the Spotify app named after the Mac,
+ * else the only Spotify app on a computer, else a web player (open.spotify.com in a browser).
+ */
+export function findThisMac(devices: SpotifyDevice[], macNames: string[]): SpotifyDevice | null {
+  const names = new Set(macNames.map(normalizeName))
+  const usable = devices.filter((device) => device.id && !device.is_restricted)
+  const computers = usable.filter((device) => device.type === 'Computer' && !isWebPlayer(device))
+  return (
+    computers.find((device) => names.has(normalizeName(device.name ?? ''))) ??
+    (computers.length === 1 ? computers[0] : null) ??
+    usable.find(isWebPlayer) ??
+    null
+  )
+}

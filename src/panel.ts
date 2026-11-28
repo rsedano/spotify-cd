@@ -10,7 +10,9 @@ const icons = {
   previous: '<path d="M6 5h2v14H6zM20 5v14L9.5 12z"/>',
   next: '<path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/>',
   play: '<path d="M8 5v14l11-7z"/>',
-  pause: '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>'
+  pause: '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>',
+  speaker: '<path d="M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2zM18.5 6a8.5 8.5 0 0 1 0 12l-1.4-1.4a6.5 6.5 0 0 0 0-9.2z"/>',
+  laptop: '<path d="M5 5h14a1 1 0 0 1 1 1v9H4V6a1 1 0 0 1 1-1zm1 2v6h12V7zM2 17h20v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>'
 }
 const svg = (path: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`
 
@@ -102,6 +104,17 @@ button:disabled { cursor: default; opacity: .45; }
 .ctrl:not(:disabled):hover { filter: brightness(1.1); }
 .ctrl:focus-visible, .btn:focus-visible, input:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; }
 
+.device {
+  display: flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%;
+  margin-top: -8px; font-size: 11px; color: var(--orca-muted-foreground);
+}
+.device:empty { display: none; }
+.device svg { width: 13px; height: 13px; flex: none; fill: currentColor; }
+.device span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.device.here { color: var(--orca-foreground); }
+.btn.to-mac { display: inline-flex; align-items: center; gap: 6px; }
+.btn.to-mac svg { width: 15px; height: 15px; fill: currentColor; }
+.btn.to-mac[hidden] { display: none; }
 .message { color: var(--orca-muted-foreground); text-align: center; font-size: 12px; max-width: 280px; }
 .message:empty { display: none; }
 
@@ -136,6 +149,7 @@ app.className = 'app'
 app.innerHTML = `
   <div class="title" id="title"></div>
   <div class="artist" id="artist"></div>
+  <div class="device" id="device"></div>
   <div class="stage" id="stage" role="img">
     <div class="disc">
       <div class="art" id="art"></div>
@@ -152,6 +166,7 @@ app.innerHTML = `
     <button class="ctrl main" id="toggle" aria-label="Play">${svg(icons.play)}</button>
     <button class="ctrl" id="next" aria-label="Next">${svg(icons.next)}</button>
   </div>
+  <button class="btn to-mac" id="to-mac" hidden>${svg(icons.laptop)}<span>Play on this Mac</span></button>
   <div class="message" id="message" role="status"></div>
   <div class="setup" id="needs-id" hidden>
     <strong>Connect your Spotify account</strong>
@@ -177,6 +192,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const el = {
   title: $('title'),
   artist: $('artist'),
+  device: $('device'),
+  toMac: $<HTMLButtonElement>('to-mac'),
   stage: $('stage'),
   art: $('art'),
   previous: $<HTMLButtonElement>('previous'),
@@ -212,6 +229,16 @@ function render(next: PlayerState): void {
   el.toggle.innerHTML = svg(next.playing ? icons.pause : icons.play)
   el.toggle.setAttribute('aria-label', next.playing ? 'Pause' : 'Play')
   for (const button of [el.previous, el.toggle, el.next]) button.disabled = !connected || busy
+
+  const device = connected ? next.device : null
+  el.device.classList.toggle('here', !!device?.isThisMac)
+  el.device.innerHTML = device
+    ? `${svg(icons.speaker)}<span></span>`
+    : ''
+  const label = el.device.querySelector('span')
+  if (label && device) label.textContent = device.isThisMac ? 'Playing on this Mac' : `Playing on ${device.name}`
+  el.toMac.hidden = !connected || !!device?.isThisMac
+  el.toMac.disabled = busy
 
   el.message.textContent = next.message ?? ''
   el.redirect.textContent = next.redirectUri
@@ -259,7 +286,25 @@ async function control(action: PlayerAction): Promise<void> {
   // Spin or stop right away; the worker's answer corrects it.
   if (action === 'play' || action === 'pause') render({ ...current, playing: action === 'play' })
   try {
-    const next = await orca.plugin.request('player.control', { action })
+    // Play may first start Spotify on this Mac, which takes a few seconds.
+    const next = await orca.plugin.request('player.control', { action }, { timeoutMs: 45_000 })
+    busy = false
+    render(next)
+  } catch (error) {
+    busy = false
+    fail(error)
+    if (current) render(current)
+  }
+}
+
+async function moveToMac(): Promise<void> {
+  if (busy || !current) return
+  busy = true
+  render(current)
+  el.message.textContent = 'Moving Spotify to this Mac…'
+  try {
+    // Starting the Spotify app can take a few seconds.
+    const next = await orca.plugin.request('player.toMac', undefined, { timeoutMs: 45_000 })
     busy = false
     render(next)
   } catch (error) {
@@ -286,6 +331,7 @@ async function connect(clientId?: string): Promise<void> {
   }
 }
 
+el.toMac.addEventListener('click', () => void moveToMac())
 el.previous.addEventListener('click', () => void control('previous'))
 el.next.addEventListener('click', () => void control('next'))
 el.toggle.addEventListener('click', () => void control(current?.playing ? 'pause' : 'play'))

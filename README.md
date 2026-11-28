@@ -6,6 +6,14 @@ An Orca sidebar panel that shows what you are playing on Spotify as a spinning C
 - The album art is printed on the disc.
 - The song name sits on top of the CD, with the artist under it.
 - Previous, play/pause and next buttons control your active Spotify device.
+- A line under the song says where it plays. When that is another device, such as your iPhone,
+  **Play on this Mac** moves the sound to this Mac. Play also starts on this Mac when nothing
+  is playing anywhere.
+
+For the sound to come out of the Mac, Spotify must run on it. Install the Spotify app for Mac
+(<https://www.spotify.com/download/mac/> or `brew install --cask spotify`); the plugin starts it
+for you when needed. Without the app, the plugin opens Spotify's web player in your browser
+instead, which works once you are logged in there.
 
 Play, pause, next and previous need **Spotify Premium**; Spotify refuses them for free accounts.
 Showing the song works on any account.
