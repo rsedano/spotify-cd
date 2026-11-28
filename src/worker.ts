@@ -635,7 +635,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '1.1.0' },
+    info: { name: 'spotify-cd', version: '1.2.0' },
     log: (message) => orca.log(message)
   })
 

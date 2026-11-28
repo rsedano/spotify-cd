@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { currentLine, findLyrics, parseLrc, toLyrics } from './lyrics'
+import { currentLine, findLyrics, karaokeWords, parseLrc, toLyrics, wordFill } from './lyrics'
 
 test('parses LRC, with several stamps on a line and blank lines', () => {
   const lines = parseLrc('[ar: someone]\n[00:12.50] First\n[00:05.00][01:00.00] Chorus\n[00:20.000]\nno stamp')
@@ -58,4 +58,42 @@ test('reports none when nothing matches', async () => {
   const lyrics = await findLyrics(song, (async (url: string) =>
     url.includes('/get?') ? json({}, 404) : json([])) as unknown as typeof fetch)
   assert.deepEqual(lyrics, { kind: 'none' })
+})
+
+test('reads word timings from enhanced LRC', () => {
+  const [line] = parseLrc('[00:12.00]<00:12.00>Hello <00:12.50>big <00:13.20>world')
+  assert.equal(line.text, 'Hello big world')
+  assert.deepEqual(line.words, [
+    { timeMs: 12000, text: 'Hello' },
+    { timeMs: 12500, text: 'big' },
+    { timeMs: 13200, text: 'world' }
+  ])
+  const words = karaokeWords(line, 16000)
+  assert.deepEqual(words.map((word) => [word.startMs, Math.round(word.endMs)]), [
+    [12000, 12500],
+    [12500, 13200],
+    [13200, 15800]
+  ])
+})
+
+test('spreads untimed words over the line by length, in order', () => {
+  const words = karaokeWords({ timeMs: 10000, text: 'a bb cccc' }, 14000)
+  assert.deepEqual(words.map((word) => word.text), ['a', 'bb', 'cccc'])
+  assert.equal(words[0].startMs, 10000)
+  for (let i = 1; i < words.length; i++) assert.equal(words[i].startMs, words[i - 1].endMs)
+  assert.ok(words[2].endMs - words[2].startMs > words[0].endMs - words[0].startMs)
+  assert.ok(words[2].endMs <= 14000)
+})
+
+test('finishes a line before a long instrumental gap', () => {
+  const words = karaokeWords({ timeMs: 0, text: 'Do you have to know me' }, 30000)
+  assert.ok(words[words.length - 1].endMs < 5000)
+})
+
+test('fills a word from 0 to 1 while it is sung', () => {
+  const word = { text: 'x', startMs: 1000, endMs: 2000 }
+  assert.equal(wordFill(word, 500), 0)
+  assert.equal(wordFill(word, 1500), 0.5)
+  assert.equal(wordFill(word, 2500), 1)
+  assert.deepEqual(karaokeWords({ timeMs: 0, text: '' }, 1000), [])
 })

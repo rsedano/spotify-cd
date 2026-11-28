@@ -35,7 +35,10 @@ declare global {
   type PlayerAction = 'play' | 'pause' | 'next' | 'previous'
 
   type SongLyrics =
-    | { kind: 'synced'; lines: { timeMs: number; text: string }[] }
+    | {
+        kind: 'synced'
+        lines: { timeMs: number; text: string; words?: { timeMs: number; text: string }[] }[]
+      }
     | { kind: 'plain'; text: string }
     | { kind: 'instrumental' }
     | { kind: 'none' }

@@ -17,7 +17,8 @@ document.documentElement.className = q.get('theme') === 'light' ? 'light' : 'dar
 const angle = q.get('angle')
 if (angle !== null) {
   const style = document.createElement('style')
-  style.textContent = `.disc { animation-play-state: paused !important; animation-delay: ${-(Number(angle) / 360) * 24}s !important; }`
+  // A still picture: freeze the disc and skip the art's fade-in, which headless Chrome may catch midway.
+  style.textContent = `.disc { animation-play-state: paused !important; animation-delay: ${-(Number(angle) / 360) * 24}s !important; } .art { transition: none !important; }`
   document.head.append(style)
 }
 const songs = {

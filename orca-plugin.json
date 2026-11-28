@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "spotify-cd",
   "name": "CD Player for Spotify",
-  "version": "1.1.0",
-  "description": "Your Spotify music as a CD spinning in Orca's sidebar, with album art, song name, synced lyrics and playback controls. Ask any agent to play a song, and the sound comes out of your Mac.",
+  "version": "1.2.0",
+  "description": "Your Spotify music as a CD spinning in Orca's sidebar, with album art, song name, karaoke lyrics and playback controls. Ask any agent to play a song, and the sound comes out of your Mac.",
   "author": {
     "name": "rsedano",
     "url": "https://github.com/rsedano"
@@ -24,8 +24,8 @@
     },
     {
       "path": "assets/screenshot-lyrics.jpg",
-      "alt": "The panel with lyrics under the CD, the line being sung highlighted, and a Hide lyrics button.",
-      "caption": "Sing along: synced lyrics under the CD, shown or hidden with one click."
+      "alt": "The panel with lyrics under the CD; the line being sung fills in word by word in a color from the album art.",
+      "caption": "Karaoke lyrics: each word fills in as it is sung."
     },
     {
       "path": "assets/screenshot-agent.jpg",

@@ -19,7 +19,7 @@
 
 - **A CD for every song.** The album art is printed on a CD that spins while the music plays and stops when you pause.
 - **The song on top.** The song name, the artist and the device it plays on sit above the disc.
-- **Lyrics.** Synced lyrics under the CD, with the line being sung lit up and kept in view. **Hide lyrics** tucks them away, and the panel remembers your choice.
+- **Karaoke lyrics.** Lyrics under the CD follow the singer: each word of the current line fills in as it is sung, in a color taken from the album art. **Hide lyrics** tucks them away, and the panel remembers your choice.
 - **Playback controls.** Previous, play/pause and next, right in the sidebar.
 - **Sound on your Mac.** Started a song on your phone? One click moves it to your Mac, and the plugin opens Spotify there for you.
 - **Ask an agent.** Claude Code and the other agents Orca launches get Spotify tools: "play Midnight City by M83", "queue something by Daft Punk", "what's playing?".
@@ -31,7 +31,7 @@
 <table>
   <tr>
     <td><img src="assets/screenshot-panel.jpg" alt="Three panels showing different songs, in dark and light themes."></td>
-    <td><img src="assets/screenshot-lyrics.jpg" alt="The panel with synced lyrics under the CD and the current line highlighted."></td>
+    <td><img src="assets/screenshot-lyrics.jpg" alt="The panel with karaoke lyrics: the line being sung fills in word by word."></td>
   </tr>
   <tr>
     <td colspan="2"><img src="assets/screenshot-agent.jpg" alt="An agent prompt playing a song through the spotify_play tool, and the panel showing it."></td>
@@ -91,7 +91,7 @@ Play something in Spotify on any device. The panel shows the song and spins the 
 - **Previous, play/pause, next** control the device that is playing.
 - **Play on this Mac** appears when the music plays on another device, such as your phone. It moves the sound to your Mac and starts the Spotify app there if it is closed.
 - **Play** with nothing playing anywhere starts on your Mac.
-- **Lyrics** sit at the bottom. Synced lyrics follow the song; when only plain lyrics exist, they show as text you can scroll. **Hide lyrics** and **Show lyrics** switch them off and on.
+- **Lyrics** sit at the bottom. With time-synced lyrics, the line being sung stays in the middle and fills in word by word. Most lyrics are timed per line, so the plugin spreads each line over its words by length and finishes before long instrumental breaks; lyrics timed per word follow those times exactly. When only plain lyrics exist, they show as text you can scroll. **Hide lyrics** and **Show lyrics** switch them off and on.
 
 ### From an agent prompt
 
@@ -173,7 +173,7 @@ Orca runs the TypeScript as written. There is no build step.
 | `src/panel.ts` | The sidebar panel: the CD, the song and the controls. It asks the worker for the state every 3 seconds while visible. |
 | `src/worker.ts` | The Node worker: Spotify login, token refresh, Web API calls, album art, the status bar and the agent tools. |
 | `src/mcp.ts` | A small MCP server over HTTP for the agent tools. |
-| `src/lyrics.ts` | Looks lyrics up on LRCLIB and parses time-synced LRC lyrics. |
+| `src/lyrics.ts` | Looks lyrics up on LRCLIB, parses time-synced LRC (word timings too) and times each word for the karaoke fill. |
 | `src/spotify.ts` | Pure helpers: PKCE, the login URL, reading Spotify's player data, finding this Mac. |
 | `src/protocol.ts` | The typed contract between the panel and the worker. |
 | `scripts/media/make.sh` | Renders the icon, cover, screenshots and demo GIF from the real panel code. |

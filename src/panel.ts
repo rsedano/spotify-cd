@@ -1,7 +1,7 @@
 // The panel: a CD that spins while Spotify plays, with the album art printed on it, the song
 // name above and the controls below. Orca wraps this module in a page (an "html" panel), so it
 // draws with the DOM. Panels cannot reach the network; the worker fetches everything.
-import { currentLine } from './lyrics'
+import { currentLine, karaokeWords, wordFill, type KaraokeWord } from './lyrics'
 
 const POLL_MS = 3000
 const DASHBOARD = 'https://developer.spotify.com/dashboard'
@@ -136,7 +136,15 @@ button:disabled { cursor: default; opacity: .45; }
   color: var(--orca-muted-foreground); transition: color .3s ease, opacity .3s ease, transform .3s ease;
 }
 .lyrics-body p.past { opacity: .5; }
-.lyrics-body p.current { color: var(--orca-foreground); font-weight: 650; transform: scale(1.05); }
+.lyrics-body p.current { color: var(--orca-foreground); font-weight: 700; font-size: 15px; }
+/* Karaoke: each word of the line being sung fills in, left to right, as the singer reaches it. */
+.app { --karaoke: var(--orca-foreground); --karaoke-dim: color-mix(in srgb, var(--orca-foreground) 35%, transparent); }
+html.dark .app.tinted { --karaoke: hsl(var(--k-h) var(--k-s) 72%); }
+html.light .app.tinted { --karaoke: hsl(var(--k-h) var(--k-s) 36%); }
+.lyrics-body p.current .w {
+  background: linear-gradient(90deg, var(--karaoke) calc(var(--p, 0%) - 3%), var(--karaoke-dim) calc(var(--p, 0%) + 3%));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
 .lyrics-body .plain { white-space: pre-line; color: var(--orca-foreground); font-size: 12.5px; line-height: 1.5; }
 .lyrics-body .note { color: var(--orca-muted-foreground); font-size: 12px; }
 .lyrics-credit { margin-top: 2px; text-align: center; font-size: 10px; color: var(--orca-muted-foreground); opacity: .7; }
@@ -256,6 +264,8 @@ let showLyrics = true
 let lyricsFor: string | null = null
 let lyrics: SongLyrics | null = null
 let lyricLines: HTMLElement[] = []
+/** Per line: its word spans and when each word is sung. */
+let lyricWords: { spans: HTMLElement[]; timing: KaraokeWord[] }[] = []
 let lineIndex = -2
 let progressMs = 0
 let progressAt = 0
@@ -316,6 +326,7 @@ function renderLyrics(): void {
 async function loadLyrics(track: SpotifyTrack): Promise<void> {
   lyricsFor = track.id
   lyrics = null
+  lyricWords = []
   setLyricsBody('note', 'Loading lyrics…')
   let found: SongLyrics
   try {
@@ -337,10 +348,22 @@ async function loadLyrics(track: SpotifyTrack): Promise<void> {
   lyrics = found
   el.lyricsCredit.hidden = found.kind === 'none'
   if (found.kind === 'synced') {
+    lyricWords = []
     el.lyricsBody.replaceChildren(
-      ...found.lines.map((line) => {
+      ...found.lines.map((line, i) => {
         const p = document.createElement('p')
-        p.textContent = line.text || '♪'
+        const timing = karaokeWords(line, found.lines[i + 1]?.timeMs ?? null)
+        const spans: HTMLElement[] = []
+        if (timing.length === 0) p.textContent = '♪'
+        timing.forEach((word, w) => {
+          if (w > 0) p.append(' ')
+          const span = document.createElement('span')
+          span.className = 'w'
+          span.textContent = word.text
+          spans.push(span)
+          p.append(span)
+        })
+        lyricWords.push({ spans, timing })
         return p
       })
     )
@@ -362,11 +385,19 @@ function setLyricsBody(kind: 'note' | 'plain', text: string): void {
   el.lyricsBody.scrollTop = 0
 }
 
-/** Highlights the line being sung and keeps it in the middle of the lyrics box. */
+/** Highlights the line being sung, fills its words as they are sung, and keeps it centered. */
 function tick(): void {
   if (!showLyrics || lyrics?.kind !== 'synced' || !current) return
   const position = progressMs + (current.playing ? performance.now() - progressAt : 0)
-  const index = currentLine(lyrics.lines, position + 250)
+  const index = currentLine(lyrics.lines, position + 150)
+  const words = lyricWords[index]
+  if (words) {
+    words.timing.forEach((word, w) => {
+      const fill = `${Math.round(wordFill(word, position) * 1000) / 10}%`
+      const span = words.spans[w]
+      if (span.style.getPropertyValue('--p') !== fill) span.style.setProperty('--p', fill)
+    })
+  }
   if (index === lineIndex) return
   lineIndex = index
   lyricLines.forEach((line, i) => {
@@ -396,6 +427,7 @@ async function showArt(url: string | null): Promise<void> {
   artUrl = url
   if (!url) {
     el.art.classList.remove('shown')
+    app.classList.remove('tinted')
     return
   }
   try {
@@ -403,9 +435,44 @@ async function showArt(url: string | null): Promise<void> {
     if (artUrl !== url) return
     el.art.style.backgroundImage = `url("${dataUrl}")`
     el.art.classList.add('shown')
+    tintFrom(dataUrl)
   } catch {
     if (artUrl === url) el.art.classList.remove('shown')
   }
+}
+
+/** Takes the karaoke color from the album art: its most vivid pixel, or none for grey art. */
+function tintFrom(dataUrl: string): void {
+  const image = new Image()
+  image.onload = () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 24
+    const context = canvas.getContext('2d')
+    if (!context) return
+    context.drawImage(image, 0, 0, 24, 24)
+    const pixels = context.getImageData(0, 0, 24, 24).data
+    let best = { score: 0, h: 0, s: 0 }
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [r, g, b] = [pixels[i] / 255, pixels[i + 1] / 255, pixels[i + 2] / 255]
+      const max = Math.max(r, g, b)
+      const min = Math.min(r, g, b)
+      const chroma = max - min
+      if (max < 0.25 || chroma === 0) continue
+      const saturation = chroma / max
+      const score = saturation * max
+      if (score <= best.score) continue
+      const hue =
+        max === r ? ((g - b) / chroma + 6) % 6 : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4
+      best = { score, h: Math.round(hue * 60), s: saturation }
+    }
+    const tinted = best.s > 0.3
+    app.classList.toggle('tinted', tinted)
+    if (tinted) {
+      app.style.setProperty('--k-h', String(best.h))
+      app.style.setProperty('--k-s', `${Math.round(Math.min(0.9, Math.max(0.55, best.s)) * 100)}%`)
+    }
+  }
+  image.src = dataUrl
 }
 
 function fail(error: unknown): void {
@@ -500,13 +567,18 @@ orca.plugin.on('player.changed', (state) => render(state))
 
 // Poll only while the panel is visible: Spotify has no push API for playback.
 let timer: ReturnType<typeof setInterval> | undefined
-let lyricTimer: ReturnType<typeof setInterval> | undefined
+let frame = 0
+function animate(): void {
+  tick()
+  frame = requestAnimationFrame(animate)
+}
 function schedule(): void {
   clearInterval(timer)
-  clearInterval(lyricTimer)
+  cancelAnimationFrame(frame)
   if (document.visibilityState !== 'visible') return
   timer = setInterval(() => void refresh(), POLL_MS)
-  lyricTimer = setInterval(tick, 250)
+  // Every frame, so the karaoke fill moves smoothly with the singer.
+  frame = requestAnimationFrame(animate)
 }
 
 void orca.settings.get('showLyrics').then((value) => {
