@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- The real panel (build/panel.js, compiled from src/panel.ts) over a stand-in Orca host.
+     Query: state=playing|iphone|idle|setup|disconnected, theme=dark|light, cover=neon|paper|tide,
+     angle=<degrees> freezes the disc at that angle. -->
+<html class="dark">
+<head>
+<meta charset="utf-8">
+<style>
+:root{--orca-background:#101216;--orca-foreground:#e8eaed;--orca-card:#181b21;--orca-card-foreground:#e8eaed;--orca-primary:#e8eaed;--orca-primary-foreground:#101216;--orca-secondary:#22262e;--orca-secondary-foreground:#e8eaed;--orca-muted:#23272f;--orca-muted-foreground:#9aa0a6;--orca-border:#2c313a;--orca-input:#2c313a;--orca-ring:#6ea8fe;--orca-radius:8px;--orca-font-sans:-apple-system,"SF Pro Text",system-ui,sans-serif;--orca-font-mono:ui-monospace,"SF Mono",monospace}
+html.light{--orca-background:#ffffff;--orca-foreground:#1f2328;--orca-card:#f6f8fa;--orca-card-foreground:#1f2328;--orca-primary:#1f2328;--orca-primary-foreground:#fff;--orca-secondary:#eef1f4;--orca-secondary-foreground:#1f2328;--orca-muted:#eef1f4;--orca-muted-foreground:#59636e;--orca-border:#d1d9e0;--orca-input:#d1d9e0}
+</style>
+<script src="covers.js"></script>
+<script>
+const q = new URLSearchParams(location.search)
+document.documentElement.className = q.get('theme') === 'light' ? 'light' : 'dark'
+const angle = q.get('angle')
+if (angle !== null) {
+  const style = document.createElement('style')
+  style.textContent = `.disc { animation-play-state: paused !important; animation-delay: ${-(Number(angle) / 360) * 24}s !important; }`
+  document.head.append(style)
+}
+const songs = {
+  neon: { name: 'Neon Harbor', artists: 'The Midnight Static', album: 'Neon Harbor' },
+  paper: { name: 'Paper Moons', artists: 'Juno Vale', album: 'Paper Moons' },
+  tide: { name: 'Low Tide', artists: 'Coastline Club', album: 'Low Tide' }
+}
+const cover = q.get('cover') || 'neon'
+const track = { id: cover, ...songs[cover], artUrl: 'https://i.scdn.co/image/' + cover }
+const redirectUri = 'http://127.0.0.1:8888/callback'
+const base = { connection: 'connected', redirectUri, playing: true, message: null, track, device: { name: 'Alex’s MacBook Pro', type: 'Computer', isThisMac: true } }
+const states = {
+  playing: base,
+  iphone: { ...base, device: { name: 'iPhone', type: 'Smartphone', isThisMac: false } },
+  idle: { ...base, playing: false, track: null, device: null },
+  setup: { connection: 'needs-client-id', redirectUri, playing: false, message: null, track: null, device: null },
+  disconnected: { connection: 'disconnected', redirectUri, playing: false, message: null, track: null, device: null }
+}
+const state = states[q.get('state') || 'playing']
+window.orca = {
+  plugin: {
+    request: async (name) => (name === 'art.get' ? { dataUrl: makeCover(cover) } : state),
+    on: () => ({ dispose() {} })
+  },
+  shell: { openExternal: async () => ({ opened: true }) }
+}
+</script>
+<script type="module" src="build/panel.js"></script>
+</head>
+<body></body>
+</html>

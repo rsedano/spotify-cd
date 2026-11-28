@@ -1,85 +1,181 @@
-# Spotify CD
+<p align="center">
+  <img src="assets/icon.png" width="96" alt="">
+</p>
 
-An Orca sidebar panel that shows what you are playing on Spotify as a spinning CD:
+<h1 align="center">CD Player for Spotify</h1>
 
-- The CD spins while a song plays and stops when you pause.
-- The album art is printed on the disc.
-- The song name sits on top of the CD, with the artist under it.
-- Previous, play/pause and next buttons control your active Spotify device.
-- A line under the song says where it plays. When that is another device, such as your iPhone,
-  **Play on this Mac** moves the sound to this Mac. Play also starts on this Mac when nothing
-  is playing anywhere.
+<p align="center">
+  Your Spotify music as a CD spinning in <a href="https://www.onorca.dev">Orca</a>'s sidebar.<br>
+  Album art on the disc, the song on top, controls underneath, and agents that play what you ask for.
+</p>
 
-## Play songs from an agent prompt
+<p align="center">
+  <img src="assets/cover.jpg" alt="The CD Player panel spinning a CD printed with album art, next to the headline Your music, spinning in Orca.">
+</p>
 
-The plugin gives the agents Orca launches, such as Claude Code, a `spotify` MCP server. Ask in
-plain words, for example "play Midnight City by M83", "queue something by Daft Punk" or "what's
-playing?". The tools:
+## Features
 
-| Tool | What it does |
-| --- | --- |
-| `spotify_play` | Searches and plays the best match on this Mac. `type` can be album, artist or playlist. |
-| `spotify_queue` | Adds a song after the current one. |
-| `spotify_search` | Lists matches with their `spotify:` uris. |
-| `spotify_control` | Play, pause, next, previous, or `to_mac`. |
-| `spotify_now_playing` | Says what plays and where. |
+<img src="docs/demo.gif" width="300" align="right" alt="The panel playing a song while the CD turns.">
 
-Agents started before you approved the plugin do not see the tools; open a new agent tab. The
-server listens on `http://127.0.0.1:39417/mcp`, only while the plugin runs, and refuses requests
-from web pages. To use it from a Claude Code session Orca did not launch:
+- **A CD for every song.** The album art is printed on a CD that spins while the music plays and stops when you pause.
+- **The song on top.** The song name, the artist and the device it plays on sit above the disc.
+- **Playback controls.** Previous, play/pause and next, right in the sidebar.
+- **Sound on your Mac.** Started a song on your phone? One click moves it to your Mac, and the plugin opens Spotify there for you.
+- **Ask an agent.** Claude Code and the other agents Orca launches get Spotify tools: "play Midnight City by M83", "queue something by Daft Punk", "what's playing?".
+- **Status bar.** The current song shows in Orca's status bar. Click it to play or pause.
+- **Follows your theme.** Light and dark, with Orca's own colors.
+
+<br clear="right">
+
+<table>
+  <tr>
+    <td><img src="assets/screenshot-panel.jpg" alt="Three panels showing different songs, in dark and light themes."></td>
+    <td><img src="assets/screenshot-agent.jpg" alt="An agent prompt playing a song through the spotify_play tool, and the panel showing it."></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshot-mac.jpg" alt="A panel playing on an iPhone with a Play on this Mac button, and the same song playing on this Mac."></td>
+    <td><img src="assets/screenshot-setup.jpg" alt="The setup card asking for a Spotify Client ID."></td>
+  </tr>
+</table>
+
+## Requirements
+
+- **Orca** 1.4.276 or newer.
+- **A Spotify account.** Showing the song works on any account. Spotify allows play, pause, skip and choosing songs from other apps only for **Premium** accounts.
+- **macOS** for "Play on this Mac". Everything else works wherever Orca runs.
+- **The Spotify app for Mac** is recommended, so the sound can come out of your Mac. Without it the plugin falls back to Spotify's web player in your browser.
+
+## Install
+
+Install from Orca's plugin directory, or from a terminal:
 
 ```sh
-claude mcp add --transport http spotify http://127.0.0.1:39417/mcp
+orca plugin install rsedano/spotify-cd
 ```
 
-Orca keeps the worker running through a status bar item that shows the song; clicking it plays
-or pauses.
+Orca shows what the plugin may do and asks you to approve it:
 
-For the sound to come out of the Mac, Spotify must run on it. Install the Spotify app for Mac
-(<https://www.spotify.com/download/mac/> or `brew install --cask spotify`); the plugin starts it
-for you when needed. Without the app, the plugin opens Spotify's web player in your browser
-instead, which works once you are logged in there.
-
-Play, pause, next and previous need **Spotify Premium**; Spotify refuses them for free accounts.
-Showing the song works on any account.
+| Access | Why |
+| --- | --- |
+| Runs its own Node.js worker | Talks to Spotify, serves the agent tools and runs the login callback. |
+| Its own settings | Your Spotify Client ID and the login port. |
+| Its own encrypted secrets | Your Spotify login tokens. |
 
 ## Set up
 
-1. Create an app at <https://developer.spotify.com/dashboard>.
-   - Pick **Web API**.
-   - Add the Redirect URI `http://127.0.0.1:8888/callback`.
-2. Load the plugin into Orca from this folder and approve it:
+You connect the plugin to a Spotify app of your own. It takes about two minutes and needs no client secret.
 
-   ```sh
-   orca plugin dev load .
+1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and click **Create app**.
+2. Give it any name and description.
+3. Add this **Redirect URI** and click **Add**:
+   ```text
+   http://127.0.0.1:8888/callback
    ```
+4. Under the APIs you will use, tick **Web API**. Accept the terms and click **Save**.
+5. Open the app's **Settings** and copy its **Client ID**.
+6. In Orca, open the **CD Player** panel in the right sidebar, paste the Client ID and click **Connect Spotify**.
+7. Log in in the browser window that opens, and click **Agree**. The panel shows what you are playing.
 
-   Orca prints what the plugin may do and the `--approve <fingerprint>` command to run.
-3. Open the **Spotify CD** panel in Orca's right sidebar.
-4. Paste the app's **Client ID** and press **Connect Spotify**, then log in in your browser.
+A new Spotify app runs in development mode, where only users you add to its allowlist can log in. As its owner, you are always allowed.
 
-The login uses PKCE, so no client secret is stored anywhere. Tokens are kept in the plugin's
-encrypted secrets; **Disconnect Spotify** deletes them. If port 8888 is busy, change
-**Login callback port** in the plugin's settings and update the Redirect URI to match.
+## Use
 
-## How it works
+### In the sidebar
 
-| File | Role |
+Play something in Spotify on any device. The panel shows the song and spins the CD.
+
+- **Previous, play/pause, next** control the device that is playing.
+- **Play on this Mac** appears when the music plays on another device, such as your phone. It moves the sound to your Mac and starts the Spotify app there if it is closed.
+- **Play** with nothing playing anywhere starts on your Mac.
+
+### From an agent prompt
+
+The plugin adds a `spotify` MCP server to the agents Orca launches. Open a new agent tab and ask in plain words:
+
+```text
+play Midnight City by M83
+play the album Discovery by Daft Punk
+queue Get Lucky
+next song
+pause
+what's playing?
+move the music to my Mac
+```
+
+| Tool | What it does |
 | --- | --- |
-| `src/panel.ts` | The HTML panel: the CD, the title and the controls. It polls the worker every 3 s while visible. |
-| `src/worker.ts` | The Node worker: login callback server, token refresh, Web API calls and album art. |
-| `src/mcp.ts` | The MCP server agents call. |
-| `src/spotify.ts` | Pure helpers: PKCE, the login URL, mapping Spotify's player JSON. |
-| `src/protocol.ts` | The typed panel ↔ worker contract. |
+| `spotify_play` | Searches and plays the best match on your Mac. `type` can be `track`, `album`, `artist` or `playlist`. |
+| `spotify_queue` | Adds a song to play after the current one. |
+| `spotify_search` | Lists matches with their `spotify:` URIs, to pick one. |
+| `spotify_control` | `play`, `pause`, `next`, `previous`, or `to_mac`. |
+| `spotify_now_playing` | Says what plays and on which device. |
 
-Panels cannot reach the network, so the worker downloads the album art and hands it to the panel
-as a `data:` URL. It only fetches from Spotify's image hosts.
+If an agent does not list the `spotify` tools, register the server with Claude Code once and open a new tab:
+
+```sh
+claude mcp add --scope user --transport http spotify http://127.0.0.1:39417/mcp
+```
+
+The server only answers while Orca runs with the plugin enabled.
+
+## Settings
+
+Change these in Orca's Settings, under the plugin.
+
+| Setting | Default | What it is |
+| --- | --- | --- |
+| Spotify Client ID | empty | The Client ID of your Spotify app. The panel sets it for you. |
+| Login callback port | `8888` | Where Orca listens while you log in. Keep it in step with your app's Redirect URI. |
+
+## Privacy and security
+
+- **No client secret.** The login uses OAuth with PKCE, made for apps that cannot keep a secret.
+- **Tokens stay on your machine.** They live in the plugin's encrypted secrets in Orca. **Disconnect Spotify** deletes them.
+- **Only Spotify.** The plugin talks to Spotify's accounts, Web API and image servers, and nothing else.
+- **Local servers only.** The login callback (port 8888, only while you log in) and the agent tools (port 39417) listen on `127.0.0.1`. The tool server refuses requests from web pages.
+- **Narrow Spotify access.** It asks for reading and controlling playback, nothing about your library or profile.
+
+## Troubleshooting
+
+| You see | Do this |
+| --- | --- |
+| "Spotify only allows play, pause, next and previous… for Premium accounts" | Spotify refuses playback control for free accounts. Showing the song still works. |
+| "No active device" | Open Spotify on any device, or press **Play on this Mac**. |
+| "The Spotify app on this Mac is still starting" | Spotify took a while to launch. Try again in a moment. |
+| "Port 8888 is busy" | Change **Login callback port** in the settings, and the Redirect URI in your Spotify app to match. |
+| `INVALID_CLIENT: Invalid redirect URI` in the browser | The Redirect URI in your Spotify app must match the one the panel shows, character for character. |
+| The agent has no `spotify` tools | Open a new agent tab after approving the plugin, or run the `claude mcp add` command above. |
+| Anything else | `orca plugin logs rsedano.spotify-cd` shows what the plugin logged. |
+
+To remove the plugin, run `orca plugin uninstall rsedano.spotify-cd`. If you added the server to Claude Code, also run `claude mcp remove spotify`.
 
 ## Develop
 
 ```sh
-npm install           # TypeScript and Node typings, for type checking only
+git clone https://github.com/rsedano/spotify-cd && cd spotify-cd
+npm install              # TypeScript and Node typings, for type checking only
 npm run typecheck
-npm test              # orca plugin test .
-orca plugin dev watch .
+npm test                 # orca plugin test .
+orca plugin dev watch .  # loads the folder into Orca and reloads on save
 ```
+
+Orca runs the TypeScript as written. There is no build step.
+
+| File | Role |
+| --- | --- |
+| `src/panel.ts` | The sidebar panel: the CD, the song and the controls. It asks the worker for the state every 3 seconds while visible. |
+| `src/worker.ts` | The Node worker: Spotify login, token refresh, Web API calls, album art, the status bar and the agent tools. |
+| `src/mcp.ts` | A small MCP server over HTTP for the agent tools. |
+| `src/spotify.ts` | Pure helpers: PKCE, the login URL, reading Spotify's player data, finding this Mac. |
+| `src/protocol.ts` | The typed contract between the panel and the worker. |
+| `scripts/media/make.sh` | Renders the icon, cover, screenshots and demo GIF from the real panel code. |
+
+Panels in Orca cannot reach the network, so the worker downloads the album art and hands it to the panel as a `data:` URL.
+
+The album covers in the images are made up and drawn in code: Neon Harbor, Paper Moons and Low Tide are not real records.
+
+## License
+
+[MIT](LICENSE)
+
+Not affiliated with or endorsed by Spotify. Spotify is a trademark of Spotify AB.

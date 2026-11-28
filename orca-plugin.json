@@ -1,9 +1,43 @@
 {
   "manifestVersion": 2,
   "id": "spotify-cd",
-  "name": "Spotify CD",
-  "version": "0.2.0",
-  "description": "A spinning CD that shows the album art and name of the song playing on your Spotify account, with play, pause, next and previous, and tools so agents can play songs you ask for.",
+  "name": "CD Player for Spotify",
+  "version": "1.0.0",
+  "description": "Your Spotify music as a CD spinning in Orca's sidebar, with album art, song name and playback controls. Ask any agent to play a song, and the sound comes out of your Mac.",
+  "author": {
+    "name": "rsedano",
+    "url": "https://github.com/rsedano"
+  },
+  "repository": "https://github.com/rsedano/spotify-cd",
+  "homepage": "https://github.com/rsedano/spotify-cd",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.jpg",
+    "alt": "A CD with album art spinning in the CD Player for Spotify panel, next to the headline Your music, spinning in Orca."
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshot-panel.jpg",
+      "alt": "The panel playing a song: its name above a spinning CD printed with the album art, and previous, pause and next buttons.",
+      "caption": "The album art is printed on a CD that spins while the song plays."
+    },
+    {
+      "path": "assets/screenshot-agent.jpg",
+      "alt": "An agent prompt asking to play a song, the spotify_play tool answering, and the panel showing that song.",
+      "caption": "Ask any agent to play a song, an album or a playlist."
+    },
+    {
+      "path": "assets/screenshot-mac.jpg",
+      "alt": "Two panels: one playing on an iPhone with a Play on this Mac button, and one playing on this Mac.",
+      "caption": "Move the sound from your phone to your Mac in one click."
+    },
+    {
+      "path": "assets/screenshot-setup.jpg",
+      "alt": "The setup card in a light theme: create a Spotify app, add the redirect URI and paste the Client ID.",
+      "caption": "Set up once with your own Spotify app. No client secret needed."
+    }
+  ],
   "engines": {
     "orca": ">=1.4.276"
   },
@@ -14,7 +48,7 @@
     "panels": [
       {
         "id": "spotify-cd",
-        "title": "Spotify CD",
+        "title": "CD Player",
         "icon": "play",
         "entry": "src/panel.ts",
         "ui": "html"
@@ -43,7 +77,7 @@
     "commands": [
       {
         "id": "toggle",
-        "title": "Spotify CD: Play or pause"
+        "title": "CD Player for Spotify: Play or pause"
       }
     ],
     "statusBarItems": [
@@ -51,7 +85,7 @@
         "id": "now-playing",
         "text": "Spotify",
         "icon": "play",
-        "tooltip": "Spotify CD",
+        "tooltip": "CD Player for Spotify",
         "command": "toggle"
       }
     ],

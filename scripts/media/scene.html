@@ -1,0 +1,142 @@
+<!doctype html>
+<!-- Marketing layouts around the real panel. Query: scene=hero|panel|agent|mac|setup.
+     Designed at 1440×900; the hero is zoomed to 1600×1000 for the cover. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1440px; height: 900px; overflow: hidden; }
+body {
+  font-family: -apple-system, "SF Pro Display", system-ui, sans-serif; color: #f2f3f5;
+  background:
+    radial-gradient(900px 600px at 78% 40%, rgba(255, 61, 129, .22), transparent 60%),
+    radial-gradient(800px 600px at 15% 90%, rgba(91, 26, 115, .45), transparent 60%),
+    linear-gradient(160deg, #0d0b1a, #141026 55%, #0b0a14);
+}
+body.light {
+  color: #1f2328;
+  background:
+    radial-gradient(800px 600px at 80% 30%, rgba(242, 193, 78, .35), transparent 60%),
+    radial-gradient(700px 500px at 10% 90%, rgba(37, 95, 133, .18), transparent 60%),
+    linear-gradient(160deg, #fbf7ef, #f3ead8);
+}
+.eyebrow { font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: #ff7aa8; font-weight: 650; }
+.light .eyebrow { color: #c0532e; }
+h1 { margin: 14px 0 0; font-size: 60px; line-height: 1.04; letter-spacing: -.025em; font-weight: 760; }
+h2 { margin: 0; font-size: 44px; line-height: 1.08; letter-spacing: -.02em; font-weight: 740; }
+p.lead { margin: 20px 0 0; font-size: 21px; line-height: 1.45; color: #b9bcc6; max-width: 520px; }
+.light p.lead { color: #4d535c; }
+.chips { display: flex; gap: 10px; margin-top: 30px; flex-wrap: wrap; max-width: 560px; }
+.chip { padding: 8px 14px; border-radius: 999px; font-size: 15px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+
+.window {
+  border-radius: 14px; overflow: hidden; background: #101216;
+  box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08);
+}
+.light .window { background: #fff; box-shadow: 0 30px 70px rgba(60,40,10,.22), 0 0 0 1px rgba(0,0,0,.08); }
+.bar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid #22262e; color: #9aa0a6; font-size: 13px; }
+.light .bar { border-color: #e3e7eb; color: #59636e; }
+.dot { width: 11px; height: 11px; border-radius: 50%; background: #3a3f48; }
+.light .dot { background: #d6dbe0; }
+.bar .title { margin-left: 10px; font-weight: 600; }
+iframe { display: block; border: 0; width: 340px; }
+
+.center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; }
+.row { display: flex; align-items: center; gap: 36px; }
+.row.top { align-items: flex-start; }
+
+.terminal {
+  width: 720px; border-radius: 14px; background: #0f1014; overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08);
+  font: 16px/1.6 ui-monospace, "SF Mono", Menlo, monospace; color: #d7dae0;
+}
+.terminal .body { padding: 22px 26px 30px; }
+.prompt { background: #1c1e25; margin: 0 -26px 18px; padding: 12px 26px; }
+.prompt b { color: #fff; font-weight: 600; }
+.tool { color: #9aa0a6; }
+.tool b { color: #8be9b0; font-weight: 600; }
+.out { color: #c7cad1; padding-left: 22px; }
+.answer { margin-top: 18px; color: #f2f3f5; }
+.dim { color: #6b7280; }
+.arrow { font-size: 64px; color: #ff7aa8; font-weight: 300; }
+.steps { list-style: none; margin: 34px 0 0; padding: 0; display: flex; flex-direction: column; gap: 22px; max-width: 520px; }
+.steps li { display: flex; gap: 16px; font-size: 20px; line-height: 1.4; }
+.steps .n { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: #1f2328; color: #fff; font-weight: 700; font-size: 17px; }
+.label { margin-top: 14px; text-align: center; font-size: 15px; color: #9aa0a6; }
+</style>
+</head>
+<body>
+<script>
+const q = new URLSearchParams(location.search)
+const scene = q.get('scene') || 'hero'
+const panel = (query, height = 560, title = 'CD Player') =>
+  `<div class="window"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="title">${title}</span></div>` +
+  `<iframe src="panel.html?${query}" style="height:${height}px"></iframe></div>`
+if (q.get('zoom')) document.documentElement.style.zoom = q.get('zoom')
+
+const scenes = {
+  hero: `
+    <div style="position:absolute;left:110px;top:200px">
+      <div class="eyebrow">Orca plugin</div>
+      <h1>Your music,<br>spinning in Orca.</h1>
+      <p class="lead">The song you play on Spotify, as a CD with its album art. Play, pause and skip from the sidebar, or ask any agent to put a song on.</p>
+      <div class="chips"><span class="chip">Album art on a spinning CD</span><span class="chip">Play from an agent prompt</span><span class="chip">Sound on your Mac</span></div>
+    </div>
+    <div style="position:absolute;right:150px;top:190px">${panel('state=playing&cover=neon&angle=24', 480)}</div>`,
+  panel: `
+    <div class="center" style="padding-top:64px">
+      <h2>A CD for every song</h2>
+      <p class="lead" style="text-align:center;max-width:760px;margin-top:12px">The album art is printed on the disc, the song name sits on top, and it spins while the music plays.</p>
+      <div class="row" style="margin-top:44px;align-items:flex-start">
+        ${panel('state=playing&cover=paper&angle=300', 460)}
+        ${panel('state=playing&cover=neon&angle=24', 460)}
+        ${panel('state=playing&cover=tide&angle=140&theme=light', 460)}
+      </div>
+    </div>`,
+  agent: `
+    <div class="center" style="padding-top:64px">
+      <h2>Ask any agent to play a song</h2>
+      <p class="lead" style="text-align:center;max-width:820px;margin-top:12px">The plugin gives Orca's agents Spotify tools: play, queue, search and control, all through your Mac.</p>
+      <div class="row" style="margin-top:44px;align-items:flex-start">
+        <div class="terminal"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="title">Agent</span></div>
+          <div class="body">
+            <div class="prompt">› <b>play Low Tide by Coastline Club</b></div>
+            <div class="tool">⏺ <b>spotify · spotify_play</b>(query: "Low Tide Coastline Club")</div>
+            <div class="out">⎿ Playing Low Tide by Coastline Club on this Mac.</div>
+            <div class="answer">⏺ Low Tide by Coastline Club is playing on your Mac.</div>
+            <div class="prompt" style="margin-top:22px">› <b>queue something by Juno Vale</b></div>
+            <div class="tool">⏺ <b>spotify · spotify_queue</b>(query: "Juno Vale")</div>
+            <div class="out">⎿ Queued Paper Moons by Juno Vale.</div>
+          </div>
+        </div>
+        ${panel('state=playing&cover=tide&angle=200', 460)}
+      </div>
+    </div>`,
+  mac: `
+    <div class="center" style="padding-top:64px">
+      <h2>Sound on your Mac, in one click</h2>
+      <p class="lead" style="text-align:center;max-width:820px;margin-top:12px">Started a song on your phone? Move it to your Mac's speakers. The plugin opens Spotify on the Mac for you.</p>
+      <div class="row" style="margin-top:40px">
+        <div>${panel('state=iphone&cover=paper&angle=80', 510)}<div class="label">Playing on iPhone</div></div>
+        <div class="arrow">→</div>
+        <div>${panel('state=playing&cover=paper&angle=80', 510)}<div class="label">Playing on this Mac</div></div>
+      </div>
+    </div>`,
+  setup: `
+    <div style="position:absolute;left:110px;top:170px">
+      <div class="eyebrow">Two-minute setup</div>
+      <h2 style="margin-top:14px">Bring your own<br>Spotify app.</h2>
+      <ol class="steps">
+        <li><span class="n">1</span><span>Create a free app in the Spotify developer dashboard and pick Web API.</span></li>
+        <li><span class="n">2</span><span>Add the redirect URI the panel shows.</span></li>
+        <li><span class="n">3</span><span>Paste the Client ID and log in. No client secret, tokens stay encrypted on your machine.</span></li>
+      </ol>
+    </div>
+    <div style="position:absolute;right:150px;top:110px">${panel('state=setup&theme=light', 650)}</div>`
+}
+if (scene === 'setup') document.body.className = 'light'
+document.body.insertAdjacentHTML('beforeend', scenes[scene])
+</script>
+</body>
+</html>
