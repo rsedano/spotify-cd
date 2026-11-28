@@ -47,11 +47,11 @@ body {
   -webkit-mask: radial-gradient(circle, transparent 0 7%, #000 calc(7% + .5px));
           mask: radial-gradient(circle, transparent 0 7%, #000 calc(7% + .5px));
   box-shadow: 0 10px 30px rgba(0,0,0,.35);
-  animation: spin 3.6s linear infinite;
+  animation: spin 8s linear infinite;
   animation-play-state: paused;
 }
 .playing .disc { animation-play-state: running; }
-@media (prefers-reduced-motion: reduce) { .disc { animation-duration: 14s; } }
+@media (prefers-reduced-motion: reduce) { .disc { animation-duration: 20s; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* The album art is printed on the disc, outside the clear hub. */
