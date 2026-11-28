@@ -2,6 +2,7 @@
 // name above and the controls below. Orca wraps this module in a page (an "html" panel), so it
 // draws with the DOM. Panels cannot reach the network; the worker fetches everything.
 import { currentLine, karaokeWords, wordFill, type KaraokeWord } from './lyrics'
+import { createWave, drawWave, feedWave, paletteFrom, stepWave } from './wave'
 
 const POLL_MS = 3000
 const DASHBOARD = 'https://developer.spotify.com/dashboard'
@@ -37,8 +38,12 @@ body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em;
 }
 
-.stage { position: relative; width: min(100%, 260px); aspect-ratio: 1; }
-.disc, .sheen, .shine { position: absolute; inset: 0; border-radius: 50%; }
+.stage { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin: -10px 0; }
+/* The disc sits inside the stage; the music wave is drawn around it on the canvas behind. */
+.disc, .sheen, .shine { position: absolute; inset: 12%; border-radius: 50%; }
+.wave { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wave-note { margin-top: -6px; max-width: 280px; text-align: center; font-size: 11px; color: var(--orca-muted-foreground); }
+.wave-note:empty { display: none; }
 .disc {
   /* The bare disc: brushed silver, with a real hole cut through the middle. */
   background:
@@ -195,6 +200,7 @@ app.innerHTML = `
   <div class="artist" id="artist"></div>
   <div class="device" id="device"></div>
   <div class="stage" id="stage" role="img">
+    <canvas class="wave" id="wave" aria-hidden="true"></canvas>
     <div class="disc">
       <div class="art" id="art"></div>
       <div class="ring rim"></div>
@@ -205,6 +211,7 @@ app.innerHTML = `
     <div class="sheen"></div>
     <div class="shine"></div>
   </div>
+  <div class="wave-note" id="wave-note"></div>
   <div class="controls">
     <button class="ctrl" id="previous" aria-label="Previous">${svg(icons.previous)}</button>
     <button class="ctrl main" id="toggle" aria-label="Play">${svg(icons.play)}</button>
@@ -254,6 +261,8 @@ const el = {
   device: $('device'),
   toMac: $<HTMLButtonElement>('to-mac'),
   stage: $('stage'),
+  wave: $<HTMLCanvasElement>('wave'),
+  waveNote: $('wave-note'),
   art: $('art'),
   previous: $<HTMLButtonElement>('previous'),
   toggle: $<HTMLButtonElement>('toggle'),
@@ -316,6 +325,44 @@ function syncClock(trackId: string, positionMs: number, sampledAt: number, playi
 
 const offsetFor = (id: string | undefined) => (id ? (offsets[id] ?? 0) : 0)
 
+// The music wave: levels from the worker's audio helper, drawn in the album cover's colors.
+const wave = createWave()
+let waveColors = ['#e9ecef', '#9aa0a6', '#cfd3d8']
+let showWave = true
+let waveStatus: AudioWaveStatus = { state: 'off' }
+
+/** Asks the worker to keep the audio helper running, while the music plays on this Mac. */
+async function keepWave(): Promise<void> {
+  const wanted = showWave && !!current?.playing && !!current.track && !!current.device?.isThisMac
+  if (!wanted || document.visibilityState !== 'visible') return
+  try {
+    showWaveStatus(await orca.plugin.request('audio.start'))
+  } catch {
+    // The wave just stays still.
+  }
+}
+
+function showWaveStatus(status: AudioWaveStatus): void {
+  waveStatus = status
+  const explain = status.state === 'unavailable' && (status.reason === 'permission' || status.reason === 'needs_tools')
+  el.waveNote.textContent = explain && showWave ? (status.message ?? '') : ''
+}
+
+function paintWave(now: number): void {
+  const canvas = el.wave
+  const size = canvas.clientWidth
+  if (!size) return
+  const ratio = window.devicePixelRatio || 1
+  if (canvas.width !== Math.round(size * ratio)) {
+    canvas.width = canvas.height = Math.round(size * ratio)
+  }
+  const context = canvas.getContext('2d')
+  if (!context) return
+  context.setTransform(ratio, 0, 0, ratio, 0, 0)
+  stepWave(wave, now, showWave && !!current?.playing)
+  drawWave(context, size, size * 0.38, wave, waveColors, now)
+}
+
 function render(next: PlayerState): void {
   current = next
   const connected = next.connection === 'connected'
@@ -354,6 +401,7 @@ function render(next: PlayerState): void {
 
   if (track) syncClock(track.id, next.progressMs, next.sampledAt, next.playing, false)
   renderLyrics()
+  void keepWave()
 }
 
 function renderLyrics(): void {
@@ -536,6 +584,7 @@ function tintFrom(dataUrl: string): void {
     if (!context) return
     context.drawImage(image, 0, 0, 24, 24)
     const pixels = context.getImageData(0, 0, 24, 24).data
+    waveColors = paletteFrom(pixels)
     let best = { score: 0, h: 0, s: 0 }
     for (let i = 0; i < pixels.length; i += 4) {
       const [r, g, b] = [pixels[i] / 255, pixels[i + 1] / 255, pixels[i + 2] / 255]
@@ -654,6 +703,8 @@ el.disconnect.addEventListener('click', async () => {
 })
 
 orca.plugin.on('player.changed', (state) => render(state))
+orca.plugin.on('audio.levels', ({ b }) => feedWave(wave, b, Date.now()))
+orca.plugin.on('audio.status', (status) => showWaveStatus(status))
 
 // Poll only while the panel is visible: Spotify has no push API for playback.
 let timer: ReturnType<typeof setInterval> | undefined
@@ -661,6 +712,7 @@ let positionTimer: ReturnType<typeof setInterval> | undefined
 let frame = 0
 function animate(): void {
   tick()
+  paintWave(Date.now())
   frame = requestAnimationFrame(animate)
 }
 function schedule(): void {
@@ -684,6 +736,11 @@ void orca.storage.get('lyricsOffsets').then((value) => {
   }
 })
 
+void orca.settings.get('showWave').then((value) => {
+  if (typeof value === 'boolean') showWave = value
+  void keepWave()
+})
+
 void orca.settings.get('showLyrics').then((value) => {
   if (typeof value === 'boolean' && value !== showLyrics) {
     showLyrics = value
@@ -691,6 +748,14 @@ void orca.settings.get('showLyrics').then((value) => {
   }
 })
 orca.settings.onDidChange(({ key }) => {
+  if (key === 'showWave') {
+    void orca.settings.get('showWave').then((value) => {
+      showWave = value !== false
+      showWaveStatus(waveStatus)
+      void keepWave()
+    })
+    return
+  }
   if (key !== 'showLyrics') return
   void orca.settings.get('showLyrics').then((value) => {
     if (typeof value === 'boolean' && value !== showLyrics) {

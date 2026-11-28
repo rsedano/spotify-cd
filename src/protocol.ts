@@ -36,6 +36,12 @@ declare global {
 
   type PlayerAction = 'play' | 'pause' | 'next' | 'previous'
 
+  type AudioWaveStatus = {
+    state: 'off' | 'starting' | 'running' | 'unavailable'
+    reason?: string
+    message?: string
+  }
+
   type SongLyrics =
     | {
         kind: 'synced'
@@ -60,6 +66,8 @@ declare module 'orca' {
     'player.position': {
       output: { trackId: string; positionMs: number; playing: boolean; sampledAt: number } | null
     }
+    /** Keeps the music wave's audio helper running for a few more seconds; answers its status. */
+    'audio.start': { output: AudioWaveStatus }
     /** Lyrics for a song, from LRCLIB; cached per track. */
     'lyrics.get': {
       input: { id: string; name: string; artists: string; album: string; durationMs: number }
@@ -73,5 +81,8 @@ declare module 'orca' {
   interface PluginPanelEvents {
     /** Posted when the login finishes or fails. */
     'player.changed': PlayerState
+    /** The Spotify app's sound in 32 bands, bass first, each 0 to 100, about 15 times a second. */
+    'audio.levels': { b: number[] }
+    'audio.status': AudioWaveStatus
   }
 }

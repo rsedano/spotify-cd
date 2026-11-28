@@ -22,6 +22,7 @@ import {
   type SpotifyDevice,
   type SpotifyPlayback
 } from './spotify'
+import { AudioMeter, startHelper } from './audio'
 import { findLyrics } from './lyrics'
 import { startMcpServer, type McpTool } from './mcp'
 
@@ -70,6 +71,8 @@ export const system = {
     if (!uri || !Number.isFinite(positionMs)) return null
     return { uri, positionMs, playing: state === 'playing', sampledAt }
   },
+  /** Builds (once) and starts the helper that measures the Spotify app's sound. */
+  startAudioHelper: startHelper,
   /** Starts the Spotify app, or Spotify's web player when the app is not installed. */
   async startPlayer(): Promise<'app' | 'web' | 'none'> {
     if (process.platform !== 'darwin') return 'none'
@@ -96,8 +99,14 @@ let openServer: Server | null = null
 /** The MCP server agents call, and the timer that keeps the status bar current. */
 let mcpServer: Server | null = null
 let statusTimer: ReturnType<typeof setInterval> | null = null
+let meter: AudioMeter | null = null
+let meterTimer: ReturnType<typeof setInterval> | null = null
 
 export function deactivate(): void {
+  meter?.stop()
+  meter = null
+  if (meterTimer) clearInterval(meterTimer)
+  meterTimer = null
   for (const server of [openServer, mcpServer]) {
     server?.close()
     server?.closeAllConnections()
@@ -471,6 +480,15 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { dataUrl }
   })
 
+  meter = new AudioMeter({
+    start: () => system.startAudioHelper(),
+    post: (event, payload) => orca.panels.post(event, payload),
+    log: (message) => orca.log(message)
+  })
+  const audio = meter
+  meterTimer = setInterval(() => audio.tick(), 2000)
+  orca.panels.handle('audio.start', () => audio.ask())
+
   orca.panels.handle('player.position', async () => {
     const local = await system.readLocalPlayer().catch(() => null)
     if (!local) return null
@@ -668,7 +686,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '1.3.0' },
+    info: { name: 'spotify-cd', version: '1.4.0' },
     log: (message) => orca.log(message)
   })
 

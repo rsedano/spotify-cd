@@ -2,7 +2,7 @@
 <!-- The real panel (build/panel.js, compiled from src/panel.ts) over a stand-in Orca host.
      Query: state=playing|iphone|idle|setup|disconnected, theme=dark|light, cover=neon|paper|tide,
      angle=<degrees> freezes the disc at that angle, lyrics=off hides the lyrics,
-     at=<ms> is the song position. -->
+     at=<ms> is the song position, beat=<ms> shifts the simulated music, wave=off hides the wave. -->
 <html class="dark">
 <head>
 <meta charset="utf-8">
@@ -47,14 +47,39 @@ const states = {
   disconnected: { connection: 'disconnected', redirectUri, playing: false, message: null, track: null, device: null }
 }
 const state = states[q.get('state') || 'playing']
+// Simulated music for the wave: a kick drum twice a second, with moving mids and treble.
+const beatShift = Number(q.get('beat') ?? 0)
+const started = Date.now()
+function music() {
+  const t = Date.now() - started + beatShift
+  const sinceKick = t % 500
+  const kick = Math.max(0, 1 - sinceKick / 260)
+  return Array.from({ length: 32 }, (_, i) => {
+    const bass = i < 6 ? 35 + 60 * kick * (1 - i / 8) : 0
+    const body = i >= 4 ? 38 + 22 * Math.sin(t / 180 + i * 0.7) + 14 * Math.sin(t / 77 + i * 1.9) : 0
+    const hat = i > 22 && (t % 250) < 70 ? 25 : 0
+    return Math.max(0, Math.min(100, Math.round(bass + body * (1 - i / 60) + hat)))
+  })
+}
+const handlers = {}
 window.orca = {
   plugin: {
     request: async (name) =>
-      name === 'art.get' ? { dataUrl: makeCover(cover) } : name === 'lyrics.get' ? lyrics : state,
-    on: () => ({ dispose() {} })
+      name === 'art.get' ? { dataUrl: makeCover(cover) }
+      : name === 'lyrics.get' ? lyrics
+      : name === 'audio.start' ? { state: 'running' }
+      : name === 'player.position' ? null
+      : state,
+    on: (event, handler) => {
+      handlers[event] = handler
+      if (event === 'audio.levels' && state.playing) setInterval(() => handler({ b: music() }), 66)
+      return { dispose() {} }
+    }
   },
+  storage: { get: async () => null, set: async () => {} },
   settings: {
-    get: async (key) => (key === 'showLyrics' ? q.get('lyrics') !== 'off' : undefined),
+    get: async (key) =>
+      key === 'showLyrics' ? q.get('lyrics') !== 'off' : key === 'showWave' ? q.get('wave') !== 'off' : undefined,
     set: async () => {},
     onDidChange: () => ({ dispose() {} })
   },

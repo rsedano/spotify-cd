@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "spotify-cd",
   "name": "CD Player for Spotify",
-  "version": "1.3.0",
-  "description": "Your Spotify music as a CD spinning in Orca's sidebar, with album art, song name, karaoke lyrics and playback controls. Ask any agent to play a song, and the sound comes out of your Mac.",
+  "version": "1.4.0",
+  "description": "Your Spotify music as a CD spinning in Orca's sidebar, with a wave that moves to the bass and drums in the cover's colors, karaoke lyrics and playback controls. Ask any agent to play a song, and the sound comes out of your Mac.",
   "author": {
     "name": "rsedano",
     "url": "https://github.com/rsedano"
@@ -21,6 +21,11 @@
       "path": "assets/screenshot-panel.jpg",
       "alt": "The panel playing a song: its name above a spinning CD printed with the album art, and previous, pause and next buttons.",
       "caption": "The album art is printed on a CD that spins while the song plays."
+    },
+    {
+      "path": "assets/screenshot-wave.jpg",
+      "alt": "Two panels with a glowing wave around the CD in the colors of each album cover.",
+      "caption": "A wave around the CD moves with the bass and drums, in the cover's colors."
     },
     {
       "path": "assets/screenshot-lyrics.jpg",
@@ -82,6 +87,13 @@
         "key": "showLyrics",
         "title": "Show lyrics",
         "description": "Show the song's lyrics under the CD. Lyrics come from LRCLIB (lrclib.net), which receives the song's title, artist, album and length.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "showWave",
+        "title": "Music wave",
+        "description": "Draw a wave around the CD that moves with the music played by the Spotify app on this Mac. macOS asks once to allow Orca under Screen & System Audio Recording; the sound is measured and never recorded.",
         "type": "boolean",
         "default": true
       }

@@ -18,6 +18,7 @@
 <img src="docs/demo.gif" width="300" align="right" alt="The panel playing a song while the CD turns.">
 
 - **A CD for every song.** The album art is printed on a CD that spins while the music plays and stops when you pause.
+- **A wave that feels the beat.** A glowing wave around the CD moves with the bass, mids and treble of what Spotify plays on your Mac, in the colors of the album cover. Every kick drum sends a ring rolling out.
 - **The song on top.** The song name, the artist and the device it plays on sit above the disc.
 - **Karaoke lyrics.** Lyrics under the CD follow the singer: each word of the current line fills in as it is sung, in a color taken from the album art. **Hide lyrics** tucks them away, and the panel remembers your choice.
 - **Playback controls.** Previous, play/pause and next, right in the sidebar.
@@ -34,7 +35,8 @@
     <td><img src="assets/screenshot-lyrics.jpg" alt="The panel with karaoke lyrics: the line being sung fills in word by word."></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="assets/screenshot-agent.jpg" alt="An agent prompt playing a song through the spotify_play tool, and the panel showing it."></td>
+    <td><img src="assets/screenshot-wave.jpg" alt="A glowing wave around the CD in the colors of the album cover."></td>
+    <td><img src="assets/screenshot-agent.jpg" alt="An agent prompt playing a song through the spotify_play tool, and the panel showing it."></td>
   </tr>
   <tr>
     <td><img src="assets/screenshot-mac.jpg" alt="A panel playing on an iPhone with a Play on this Mac button, and the same song playing on this Mac."></td>
@@ -48,6 +50,7 @@
 - **A Spotify account.** Showing the song works on any account. Spotify allows play, pause, skip and choosing songs from other apps only for **Premium** accounts.
 - **macOS** for "Play on this Mac". Everything else works wherever Orca runs.
 - **The Spotify app for Mac** is recommended, so the sound can come out of your Mac. Without it the plugin falls back to Spotify's web player in your browser.
+- **For the music wave:** macOS 13 or newer, the Spotify app for Mac, and Apple's Command Line Tools (`xcode-select --install`), which build the small audio helper the first time.
 
 ## Install
 
@@ -65,6 +68,8 @@ Orca shows what the plugin may do and asks you to approve it:
 | Its own settings | Your Spotify Client ID and the login port. |
 | Its own encrypted secrets | Your Spotify login tokens. |
 | Its own storage | Per-song lyrics timing you set with the − and + buttons. |
+
+The music wave also needs macOS's **Screen & System Audio Recording** permission for Orca, which macOS asks for the first time the wave starts.
 
 ## Set up
 
@@ -93,6 +98,7 @@ Play something in Spotify on any device. The panel shows the song and spins the 
 - **Play on this Mac** appears when the music plays on another device, such as your phone. It moves the sound to your Mac and starts the Spotify app there if it is closed.
 - **Play** with nothing playing anywhere starts on your Mac.
 - **Lyrics** sit at the bottom. With time-synced lyrics, the line being sung stays in the middle and fills in word by word. Most lyrics are timed per line, so the plugin spreads each line over its words by length and finishes before long instrumental breaks; lyrics timed per word follow those times exactly. When only plain lyrics exist, they show as text you can scroll. **Hide lyrics** and **Show lyrics** switch them off and on.
+- **The music wave** moves while the music plays on this Mac. The first time, the plugin builds its audio helper, which takes a few seconds, and macOS may ask to allow Orca under Screen & System Audio Recording. Turn the wave off with the **Music wave** setting.
 - **Timing.** When the music plays on this Mac, the lyrics follow the Spotify app's own position, read every 1.5 seconds, so they stay with the singer. If a song's lyrics run early or late anyway, usually because they were timed to another recording, press **−** to show them earlier or **+** to show them later, a quarter second at a time. The panel remembers it for that song; click the value to reset it.
 
 The first time lyrics follow the Spotify app, macOS asks whether Orca may control Spotify. Allow it for the most exact timing. If you don't, the lyrics follow Spotify's Web API, which is close but can drift by up to a second.
@@ -136,12 +142,14 @@ Change these in Orca's Settings, under the plugin.
 | Spotify Client ID | empty | The Client ID of your Spotify app. The panel sets it for you. |
 | Login callback port | `8888` | Where Orca listens while you log in. Keep it in step with your app's Redirect URI. |
 | Show lyrics | on | Show lyrics under the CD. The panel's Show/Hide button changes it too. |
+| Music wave | on | Draw the wave that moves with the music around the CD. |
 
 ## Privacy and security
 
 - **No client secret.** The login uses OAuth with PKCE, made for apps that cannot keep a secret.
 - **Tokens stay on your machine.** They live in the plugin's encrypted secrets in Orca. **Disconnect Spotify** deletes them.
 - **Spotify, and LRCLIB for lyrics.** The plugin talks to Spotify's accounts, Web API and image servers. While lyrics are shown, it also asks [LRCLIB](https://lrclib.net), a free and open lyrics database, for the song's lyrics, sending only its title, artist, album and length. Hide the lyrics and no request goes to LRCLIB.
+- **Listening, not recording.** For the music wave, a small helper listens to the Spotify app's sound only, through macOS ScreenCaptureKit. Each moment of sound becomes 32 loudness numbers, which the panel draws, and is then dropped. Nothing is saved or sent anywhere, and the helper runs only while the panel is open and music plays on this Mac. It is built on your Mac from source that ships with the plugin, in `src/audio-helper.ts`.
 - **Reading the Spotify app.** On a Mac, while synced lyrics are shown and music plays there, the plugin asks the Spotify app for its position and current song with AppleScript. It never starts Spotify for this and reads nothing else.
 - **Local servers only.** The login callback (port 8888, only while you log in) and the agent tools (port 39417) listen on `127.0.0.1`. The tool server refuses requests from web pages.
 - **Narrow Spotify access.** It asks for reading and controlling playback, nothing about your library or profile.
@@ -155,6 +163,7 @@ Change these in Orca's Settings, under the plugin.
 | "The Spotify app on this Mac is still starting" | Spotify took a while to launch. Try again in a moment. |
 | "Port 8888 is busy" | Change **Login callback port** in the settings, and the Redirect URI in your Spotify app to match. |
 | `INVALID_CLIENT: Invalid redirect URI` in the browser | The Redirect URI in your Spotify app must match the one the panel shows, character for character. |
+| The wave does not move | It follows the Spotify app on this Mac only. If the panel asks for permission, allow Orca under Screen & System Audio Recording in System Settings, Privacy & Security, then reopen the panel. If it asks for the Command Line Tools, run `xcode-select --install`. |
 | Lyrics run ahead of or behind the singer | Press **−** or **+** next to **Hide lyrics** until they match. If macOS asked whether Orca may control Spotify and you said no, allow it in System Settings, under Privacy & Security, then Automation. |
 | "No lyrics found for this song" | LRCLIB has no lyrics for it yet. Anyone can add lyrics at [lrclib.net](https://lrclib.net). |
 | The agent has no `spotify` tools | Open a new agent tab after approving the plugin, or run the `claude mcp add` command above. |
@@ -180,6 +189,9 @@ Orca runs the TypeScript as written. There is no build step.
 | `src/worker.ts` | The Node worker: Spotify login, token refresh, Web API calls, album art, the status bar and the agent tools. |
 | `src/mcp.ts` | A small MCP server over HTTP for the agent tools. |
 | `src/lyrics.ts` | Looks lyrics up on LRCLIB, parses time-synced LRC (word timings too) and times each word for the karaoke fill. |
+| `src/wave.ts` | The music wave: smoothing, kick detection, cover colors and drawing. |
+| `src/audio.ts` | Builds and runs the audio helper while a panel wants the wave. |
+| `src/audio-helper.ts` | The helper's Swift source: listens to the Spotify app and measures 32 frequency bands. |
 | `src/spotify.ts` | Pure helpers: PKCE, the login URL, reading Spotify's player data, finding this Mac. |
 | `src/protocol.ts` | The typed contract between the panel and the worker. |
 | `scripts/media/make.sh` | Renders the icon, cover, screenshots and demo GIF from the real panel code. |

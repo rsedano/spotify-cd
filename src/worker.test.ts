@@ -11,6 +11,9 @@ main.system.mcpPort = 40_000 + Math.floor(Math.random() * 20_000)
 let started: string[] = []
 main.system.macNames = async () => [MAC_NAME]
 main.system.readLocalPlayer = async () => null
+main.system.startAudioHelper = async () => {
+  throw Object.assign(new Error('not in tests'), { code: 'unsupported' })
+}
 main.system.startPlayer = async () => {
   started.push('start')
   return 'none'
@@ -330,5 +333,15 @@ test('the Web API state says when Spotify measured the position', async () => {
   const state = await worker.request('player.state')
   assert.equal(state.progressMs, 5000)
   assert.ok(state.sampledAt >= before - 5 && state.sampledAt <= Date.now())
+  await worker.deactivate()
+})
+
+test('audio.start answers the music wave status', async () => {
+  const worker = await mountWorker(main, { host: mockHost({ settings: { clientId: CLIENT } }) })
+  assert.deepEqual(await worker.request('audio.start'), { state: 'starting' })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  const status = await worker.request('audio.start')
+  assert.equal(status.state, 'unavailable')
+  assert.equal(status.reason, 'unsupported')
   await worker.deactivate()
 })
