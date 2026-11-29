@@ -1,4 +1,4 @@
-// The source of the native helper that lets the CD's wave follow the music: a small Swift
+// The source of the native helper that lets the turntable's wave follow the music: a small Swift
 // program the worker compiles once with Apple's Command Line Tools (see src/audio.ts). It is kept
 // here, as text, so the worker never depends on where Orca stores the plugin's files.
 export const SWIFT_SOURCE = String.raw`// spotify-audio: listens to the Spotify app's sound (only Spotify's) and prints how loud each

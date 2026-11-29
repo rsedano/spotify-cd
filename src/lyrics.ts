@@ -2,7 +2,7 @@
 // that takes `fetch` as an argument so tests can stub it.
 
 export const LRCLIB = 'https://lrclib.net/api'
-export const USER_AGENT = 'CD Player for Spotify (https://github.com/rsedano/spotify-cd)'
+export const USER_AGENT = 'Turntable for Spotify (https://github.com/rsedano/spotify-cd)'
 
 export type LyricWord = { timeMs: number; text: string }
 /** `words` only when the lyrics time each word (enhanced LRC: `<mm:ss.xx>word`). */

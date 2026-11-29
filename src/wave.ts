@@ -1,4 +1,4 @@
-// The music wave around the CD: levels from the Spotify app's sound (32 bands, bass first),
+// The music wave around the record: levels from the Spotify app's sound (32 bands, bass first),
 // eased for smooth motion, with a ripple on each kick drum, drawn in the album cover's colors.
 // No DOM here beyond a canvas context, so it draws the same in the panel and in the image kit.
 
@@ -150,7 +150,7 @@ export function drawWave(
   }
 
   // Soft outer glow: the whole spectrum, swelling with the bass. Only the ring outside the
-  // disc is filled, so the CD's center hole still shows the panel behind it.
+  // disc is filled, so the middle of the record stays clear.
   context.save()
   closedCurve(context, center, waveRadii(state.shown, base, amplitude))
   context.moveTo(center + base - 1, center)

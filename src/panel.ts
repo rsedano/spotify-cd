@@ -433,7 +433,7 @@ function render(next: PlayerState): void {
   const track = next.track
 
   app.classList.toggle('playing', connected && next.playing && !!track)
-  el.title.textContent = track?.name ?? (connected ? 'Nothing playing' : 'CD Player')
+  el.title.textContent = track?.name ?? (connected ? 'Nothing playing' : 'Turntable')
   el.artist.textContent = track?.artists ?? ''
   el.stage.setAttribute(
     'aria-label',

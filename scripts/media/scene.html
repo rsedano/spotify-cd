@@ -70,7 +70,7 @@ iframe { display: block; border: 0; width: 340px; }
 <script>
 const q = new URLSearchParams(location.search)
 const scene = q.get('scene') || 'hero'
-const panel = (query, height = 560, title = 'CD Player') =>
+const panel = (query, height = 560, title = 'Turntable') =>
   `<div class="window"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="title">${title}</span></div>` +
   `<iframe src="panel.html?${query}" style="height:${height}px"></iframe></div>`
 if (q.get('zoom')) document.documentElement.style.zoom = q.get('zoom')

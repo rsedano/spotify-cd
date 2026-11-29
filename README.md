@@ -2,7 +2,7 @@
   <img src="assets/icon.png" width="96" alt="">
 </p>
 
-<h1 align="center">CD Player for Spotify</h1>
+<h1 align="center">Turntable for Spotify</h1>
 
 <p align="center">
   Your Spotify music as a vinyl record spinning on a turntable in <a href="https://www.onorca.dev">Orca</a>'s sidebar.<br>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/cover.jpg" alt="The CD Player panel with a record spinning on a turntable, the album art on its label, next to the headline Your music, spinning in Orca.">
+  <img src="assets/cover.jpg" alt="The Turntable panel with a record spinning on a turntable, the album art on its label, next to the headline Your music, spinning in Orca.">
 </p>
 
 ## Features
@@ -83,7 +83,7 @@ You connect the plugin to a Spotify app of your own. It takes about two minutes 
    ```
 4. Under the APIs you will use, tick **Web API**. Accept the terms and click **Save**.
 5. Open the app's **Settings** and copy its **Client ID**.
-6. In Orca, open the **CD Player** panel in the right sidebar, paste the Client ID and click **Connect Spotify**.
+6. In Orca, open the **Turntable** panel in the right sidebar, paste the Client ID and click **Connect Spotify**.
 7. Log in in the browser window that opens, and click **Agree**. The panel shows what you are playing.
 
 A new Spotify app runs in development mode, where only users you add to its allowlist can log in. As its owner, you are always allowed.

@@ -1,8 +1,8 @@
 {
   "manifestVersion": 2,
   "id": "spotify-cd",
-  "name": "CD Player for Spotify",
-  "version": "1.5.0",
+  "name": "Turntable for Spotify",
+  "version": "1.6.0",
   "description": "Your Spotify music as a vinyl record on a turntable in Orca's sidebar, with a wave that moves to the bass and drums in the cover's colors, karaoke lyrics and playback controls. Ask any agent to play a song, and the sound comes out of your Mac.",
   "author": {
     "name": "rsedano",
@@ -14,7 +14,7 @@
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.jpg",
-    "alt": "A vinyl record with album art on its label, spinning on a turntable in the CD Player for Spotify panel, next to the headline Your music, spinning in Orca."
+    "alt": "A vinyl record with album art on its label, spinning on a turntable in the Turntable for Spotify panel, next to the headline Your music, spinning in Orca."
   },
   "screenshots": [
     {
@@ -58,7 +58,7 @@
     "panels": [
       {
         "id": "spotify-cd",
-        "title": "CD Player",
+        "title": "Turntable",
         "icon": "play",
         "entry": "src/panel.ts",
         "ui": "html"
@@ -101,7 +101,7 @@
     "commands": [
       {
         "id": "toggle",
-        "title": "CD Player for Spotify: Play or pause"
+        "title": "Turntable for Spotify: Play or pause"
       }
     ],
     "statusBarItems": [
@@ -109,7 +109,7 @@
         "id": "now-playing",
         "text": "Spotify",
         "icon": "play",
-        "tooltip": "CD Player for Spotify",
+        "tooltip": "Turntable for Spotify",
         "command": "toggle"
       }
     ],

@@ -297,7 +297,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const text = track ? `${track.name} · ${track.artists}`.slice(0, 48) : 'Spotify'
     const tooltip = track
       ? `${next.playing ? 'Playing' : 'Paused'}${next.device ? ` on ${next.device.isThisMac ? 'this Mac' : next.device.name}` : ''}. Click to ${next.playing ? 'pause' : 'play'}.`
-      : 'CD Player for Spotify: nothing playing'
+      : 'Turntable for Spotify: nothing playing'
     const icon = next.playing ? 'pause' : 'play'
     const key = `${text}|${tooltip}|${icon}`
     if (key === lastStatus) return
@@ -531,7 +531,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function requireLogin(): Promise<void> {
     const current = await readState()
     if (current.connection !== 'connected') {
-      throw fail('logged_out', 'Spotify is not connected. Open the CD Player panel in Orca and connect first.')
+      throw fail('logged_out', 'Spotify is not connected. Open the Turntable panel in Orca and connect first.')
     }
   }
 
@@ -676,7 +676,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       inputSchema: { type: 'object', properties: {} },
       async run() {
         const now = await state()
-        if (now.connection !== 'connected') return 'Spotify is not connected. Connect it in the CD Player panel in Orca.'
+        if (now.connection !== 'connected') return 'Spotify is not connected. Connect it in the Turntable panel in Orca.'
         if (!now.track) return now.message ?? 'Nothing is playing.'
         return `${now.playing ? 'Playing' : 'Paused'}: ${now.track.name} by ${now.track.artists} (album ${now.track.album})${now.device ? ` on ${now.device.isThisMac ? 'this Mac' : now.device.name}` : ''}.`
       }
@@ -686,7 +686,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '1.5.0' },
+    info: { name: 'spotify-cd', version: '1.6.0' },
     log: (message) => orca.log(message)
   })
 
@@ -709,7 +709,7 @@ function respond(response: import('node:http').ServerResponse, text: string): vo
   response
     .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     .end(
-      `<!doctype html><meta charset="utf-8"><title>CD Player for Spotify</title>` +
+      `<!doctype html><meta charset="utf-8"><title>Turntable for Spotify</title>` +
         `<body style="font:16px system-ui;display:grid;place-items:center;height:90vh">` +
         `<p>${safe}</p></body>`
     )
