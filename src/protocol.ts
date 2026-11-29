@@ -89,6 +89,8 @@ declare module 'orca' {
     'player.devices': { output: DeviceChoice[] }
     /** Moves playback to a device from `player.devices` and answers the new state. */
     'player.transfer': { input: { deviceId: string }; output: PlayerState }
+    /** Opens the turntable in its own full screen window. */
+    'window.open': { output: { opened: 'app' | 'browser' } }
     /** The last 8 artists played, newest first. `needsReconnect`: the login predates the permission. */
     'artists.recent': { output: { artists: RecentArtist[]; needsReconnect?: boolean } }
     /** Plays an artist from `artists.recent` on the active device, or on this Mac. */

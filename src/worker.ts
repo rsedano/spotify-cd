@@ -3,6 +3,7 @@
 // live in orca.secrets and the Client ID in orca.settings.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
@@ -26,12 +27,14 @@ import {
 } from './spotify'
 import { AudioMeter, startHelper } from './audio'
 import { findLyrics } from './lyrics'
+import { startWindowServer, type WindowHandler, type WindowServer } from './window'
 import { runOutputHelper, sortOutputs } from './outputs'
 import { startMcpServer, type McpTool } from './mcp'
 
 const REFRESH = 'refreshToken'
 const ACCESS = 'accessToken'
 const EXPIRES = 'accessExpiresAt'
+const WINDOW_KEY = 'windowKey'
 const LOGIN_WINDOW_MS = 5 * 60_000
 const ART_LIMIT = 700_000
 const DEVICE_WAIT_MS = 15_000
@@ -81,6 +84,28 @@ export const system = {
     if (!uri || !Number.isFinite(positionMs)) return null
     return { uri, positionMs, playing: state === 'playing', sampledAt }
   },
+  /** Where the turntable's own window is served; another free port when this one is taken. */
+  windowPort: 39418,
+  /**
+   * Opens the turntable's window: a Chrome-family browser's app window in full screen, with its
+   * own profile so it opens even while that browser runs; else the default browser.
+   */
+  async openWindow(url: string): Promise<'app' | 'browser'> {
+    const browsers = ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Chromium', 'Vivaldi']
+    const app = browsers.find((name) =>
+      [join('/Applications', `${name}.app`), join(homedir(), 'Applications', `${name}.app`)].some((path) => existsSync(path))
+    )
+    if (process.platform === 'darwin' && app) {
+      const profile = join(homedir(), 'Library', 'Application Support', 'cd-player-for-spotify', 'window')
+      await run('open', [
+        '-na', app, '--args', `--app=${url}`, '--start-fullscreen', `--user-data-dir=${profile}`,
+        '--no-first-run', '--no-default-browser-check'
+      ])
+      return 'app'
+    }
+    await run('open', [url])
+    return 'browser'
+  },
   /** Runs a command of the helper that lists and switches this Mac's sound outputs. */
   macOutputs: runOutputHelper,
   /** Opens a System Settings pane. */
@@ -117,6 +142,7 @@ let mcpServer: Server | null = null
 let statusTimer: ReturnType<typeof setInterval> | null = null
 let meter: AudioMeter | null = null
 let meterTimer: ReturnType<typeof setInterval> | null = null
+let windowServer: WindowServer | null = null
 
 export function deactivate(): void {
   meter?.stop()
@@ -131,6 +157,8 @@ export function deactivate(): void {
   mcpServer = null
   if (statusTimer) clearInterval(statusTimer)
   statusTimer = null
+  windowServer?.close()
+  windowServer = null
 }
 
 const STATUS_ID = 'now-playing'
@@ -140,6 +168,33 @@ type SearchKind = 'track' | 'album' | 'artist' | 'playlist'
 type SearchHit = { uri: string; name: string; by: string; kind: SearchKind }
 
 export default function activate(orca: OrcaWorkerApi): void {
+  // Every panel request and event also reaches the turntable's own window (src/window.ts).
+  const handlers = new Map<string, WindowHandler>()
+  const handle = ((name: string, handler: WindowHandler) => {
+    handlers.set(name, handler)
+    return (orca.panels.handle as unknown as (name: string, handler: WindowHandler) => unknown)(name, handler)
+  }) as unknown as typeof orca.panels.handle
+  const post = ((event: string, payload: unknown) => {
+    windowServer?.broadcast(event, payload)
+    return (orca.panels.post as unknown as (event: string, payload: unknown) => unknown)(event, payload)
+  }) as unknown as typeof orca.panels.post
+  // What the window asks of Orca itself, which a panel gets from Orca directly.
+  const WINDOW_SETTINGS = new Set(['showLyrics', 'showWave'])
+  handlers.set('web.storage.get', (async ({ key }: { key: string }) =>
+    key === 'lyricsOffsets' ? orca.storage.get(key) : null) as WindowHandler)
+  handlers.set('web.storage.set', (async ({ key, value }: { key: string; value: unknown }) => {
+    if (key !== 'lyricsOffsets') throw new Error('Not allowed.')
+    await orca.storage.set(key, value as never)
+    return null
+  }) as WindowHandler)
+  handlers.set('web.settings.get', (async ({ key }: { key: string }) =>
+    WINDOW_SETTINGS.has(key) ? orca.settings.get(key) : null) as WindowHandler)
+  handlers.set('web.settings.set', (async ({ key, value }: { key: string; value: unknown }) => {
+    if (!WINDOW_SETTINGS.has(key) || typeof value !== 'boolean') throw new Error('Not allowed.')
+    await orca.settings.set(key, value)
+    return null
+  }) as WindowHandler)
+
   let pending: PendingLogin | null = null
   let lastMessage: string | null = null
   let retryAfter = 0
@@ -542,13 +597,13 @@ export default function activate(orca: OrcaWorkerApi): void {
           lastMessage = null
           respond(response, text)
           stopLogin()
-          void state().then((next) => orca.panels.post('player.changed', next))
+          void state().then((next) => post('player.changed', next))
         },
         (error: Error) => {
           lastMessage = error.message
           respond(response, `Spotify login failed: ${error.message}`)
           stopLogin()
-          void state().then((next) => orca.panels.post('player.changed', next))
+          void state().then((next) => post('player.changed', next))
         }
       )
     })
@@ -568,9 +623,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { url: buildAuthorizeUrl({ clientId, redirectUri, ...pkce }) }
   }
 
-  orca.panels.handle('player.state', () => state())
+  handle('player.state', () => state())
 
-  orca.panels.handle('player.control', ({ action }) => control(action))
+  handle('player.control', ({ action }) => control(action))
 
   async function control(action: PlayerAction): Promise<PlayerState> {
     const route = {
@@ -680,26 +735,42 @@ export default function activate(orca: OrcaWorkerApi): void {
     return message ? { ...next, message } : next
   }
 
-  orca.panels.handle('artists.recent', () => recentArtists())
+  /** Opens the turntable in its own full screen window, starting its server the first time. */
+  async function openWindow(): Promise<{ opened: 'app' | 'browser' }> {
+    if (!windowServer) {
+      // One key per install, so a window left open keeps working after Orca restarts.
+      let key = await orca.secrets.get(WINDOW_KEY)
+      if (!key) {
+        key = randomBytes(24).toString('base64url')
+        await orca.secrets.set(WINDOW_KEY, key)
+      }
+      windowServer = await startWindowServer({ port: system.windowPort, key, handlers, log: (line) => orca.log(line) })
+    }
+    return { opened: await system.openWindow(windowServer.url) }
+  }
 
-  orca.panels.handle('artists.play', ({ uri }) => playArtist(String(uri ?? '')))
+  handle('window.open', () => openWindow())
 
-  orca.panels.handle('player.toMac', () => toMac())
+  handle('artists.recent', () => recentArtists())
 
-  orca.panels.handle('player.devices', () => listDevices())
+  handle('artists.play', ({ uri }) => playArtist(String(uri ?? '')))
 
-  orca.panels.handle('player.transfer', ({ deviceId }) => transfer(String(deviceId ?? '')))
+  handle('player.toMac', () => toMac())
 
-  orca.panels.handle('output.list', () => listOutputs())
+  handle('player.devices', () => listDevices())
 
-  orca.panels.handle('output.select', ({ id, name }) => selectOutput(String(id ?? ''), String(name ?? '')))
+  handle('player.transfer', ({ deviceId }) => transfer(String(deviceId ?? '')))
 
-  orca.panels.handle('output.bluetoothSettings', async () => {
+  handle('output.list', () => listOutputs())
+
+  handle('output.select', ({ id, name }) => selectOutput(String(id ?? ''), String(name ?? '')))
+
+  handle('output.bluetoothSettings', async () => {
     await system.openSettings(BLUETOOTH_SETTINGS)
     return { opened: true }
   })
 
-  orca.panels.handle('art.get', async ({ url }) => {
+  handle('art.get', async ({ url }) => {
     if (!isSpotifyImageUrl(url)) throw fail('invalid_url', 'Not a Spotify image.')
     const cached = art.get(url)
     if (cached) return { dataUrl: cached }
@@ -716,21 +787,21 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   meter = new AudioMeter({
     start: () => system.startAudioHelper(),
-    post: (event, payload) => orca.panels.post(event, payload),
+    post: (event, payload) => post(event, payload),
     log: (message) => orca.log(message)
   })
   const audio = meter
   meterTimer = setInterval(() => audio.tick(), 2000)
-  orca.panels.handle('audio.start', () => audio.ask())
+  handle('audio.start', () => audio.ask())
 
-  orca.panels.handle('player.position', async () => {
+  handle('player.position', async () => {
     const local = await system.readLocalPlayer().catch(() => null)
     if (!local) return null
     const id = local.uri.startsWith('spotify:') ? (local.uri.split(':').pop() ?? '') : ''
     return { trackId: id, positionMs: local.positionMs, playing: local.playing, sampledAt: local.sampledAt }
   })
 
-  orca.panels.handle('lyrics.get', async (song): Promise<SongLyrics> => {
+  handle('lyrics.get', async (song): Promise<SongLyrics> => {
     if (!song.id || !song.name) return { kind: 'none' }
     const cached = lyrics.get(song.id)
     if (cached) return cached
@@ -751,9 +822,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     return found
   })
 
-  orca.panels.handle('auth.start', (input) => startLogin(input?.clientId))
+  handle('auth.start', (input) => startLogin(input?.clientId))
 
-  orca.panels.handle('auth.disconnect', async () => {
+  handle('auth.disconnect', async () => {
     stopLogin()
     await forget()
     lastMessage = null
@@ -815,7 +886,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   /** Tells open panels and the status bar after Spotify has had a moment to catch up. */
   function announce(): void {
     setTimeout(() => {
-      void state().then((next) => orca.panels.post('player.changed', next))
+      void state().then((next) => post('player.changed', next))
     }, 800)
   }
 
@@ -897,7 +968,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           throw fail('invalid_params', `Unknown action: ${action}`)
         }
         const next = action === 'to_mac' ? await toMac() : await control(action as PlayerAction)
-        orca.panels.post('player.changed', next)
+        post('player.changed', next)
         if (next.message) throw fail('control_failed', next.message)
         return next.track
           ? `${next.playing ? 'Playing' : 'Paused'}: ${next.track.name} by ${next.track.artists}${next.device ? ` on ${where(next.device)}` : ''}.`
@@ -953,7 +1024,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         const connect = mac ? devices.filter((device) => device.isThisMac) : byName(devices, wanted)
         if (connect.length === 1) {
           const next = await transfer(connect[0].id)
-          orca.panels.post('player.changed', next)
+          post('player.changed', next)
           if (next.message) throw fail('transfer_failed', next.message)
           return `Moved Spotify to ${connect[0].isThisMac ? 'this Mac' : connect[0].name}.`
         }
@@ -962,7 +1033,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         if (sound.length === 1) {
           const output = sound[0]
           const next = await selectOutput(output.id, output.name)
-          orca.panels.post('player.changed', next)
+          post('player.changed', next)
           if (output.kind === 'airplay') return `Spotify plays on this Mac. ${next.message ?? ''}`.trim()
           if (next.message) throw fail('transfer_failed', next.message)
           return `Playing on this Mac through ${output.name}.`
@@ -995,14 +1066,14 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '2.1.0' },
+    info: { name: 'spotify-cd', version: '2.2.0' },
     log: (message) => orca.log(message)
   })
 
   orca.commands.register('toggle', async () => {
     const now = await state()
     const next = await control(now.playing ? 'pause' : 'play')
-    orca.panels.post('player.changed', next)
+    post('player.changed', next)
     return next.message ?? (next.playing ? 'Playing' : 'Paused')
   })
 

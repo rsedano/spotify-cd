@@ -26,7 +26,7 @@
 - **Play it anywhere.** Click the device line above the turntable to pick where the music plays: this Mac, your phone, a speaker, a TV or any other Spotify Connect device. Under **Sound from this Mac**, play through your Mac's Bluetooth headphones and speakers (paired ones connect when you pick them), AirPlay speakers and TVs, a display or USB audio. Choosing this Mac opens Spotify there for you, and **Play on this Mac** does it in one click.
 - **Ask an agent.** Claude Code and the other agents Orca launches get Spotify tools: "play Midnight City by M83", "queue something by Daft Punk", "what's playing?".
 - **Status bar.** The current song shows in Orca's status bar. Click it to play or pause.
-- **Full screen.** The button in the panel's corner, or the **F** key, fills the screen: the turntable large on the left, the song, controls, lyrics and recent artists beside it, over the album cover blurred. **Esc** leaves.
+- **Full screen window.** The button in the panel's corner, or the **F** key, opens the turntable in its own full screen window: the turntable large on the left, the song, controls, lyrics and recent artists beside it, over the album cover blurred. It stays in step with the panel. **Esc** leaves full screen.
 - **Follows your theme.** Light and dark, with Orca's own colors.
 
 <br clear="right">
@@ -100,7 +100,7 @@ A new Spotify app runs in development mode, where only users you add to its allo
 
 Play something in Spotify on any device. The panel shows the song and spins the record.
 
-- **Full screen** (the corner button or **F**) shows the turntable across the whole screen with everything else beside it. **Esc** or the button again leaves it.
+- **Full screen window** (the corner button or **F**) opens the turntable in a window of its own, in full screen. With Google Chrome, Edge, Brave, Chromium or Vivaldi installed it is an app window without browser bars; otherwise it opens in your default browser, where **F** makes it full screen. **Esc** leaves full screen; close the window when done.
 - **Previous, play/pause, next** control the device that is playing.
 - **Play on this Mac** appears when the music plays on another device, such as your phone. It moves the sound to your Mac and starts the Spotify app there if it is closed.
 - **The device line** above the turntable opens the device menu. **Spotify devices** lists everything Spotify Connect can play on. **Sound from this Mac** lists the Mac's own outputs: the built-in speakers, connected and paired Bluetooth devices, AirPlay speakers and TVs on your network, displays and USB audio. Picking one plays Spotify on this Mac through it. A paired Bluetooth device is connected first. For AirPlay, macOS lets only its own controls switch, so the plugin opens Sound settings and you pick the speaker there once. **Pair a Bluetooth device…** opens Bluetooth settings for a new device.
@@ -161,6 +161,7 @@ Change these in Orca's Settings, under the plugin.
 
 - **No client secret.** The login uses OAuth with PKCE, made for apps that cannot keep a secret.
 - **What you played.** For the recent artists, the plugin reads your last 50 played songs from Spotify and keeps only the artists' names and pictures, in memory. Nothing is stored or sent elsewhere.
+- **The full screen window** is served by the plugin on this Mac only (127.0.0.1), and only to pages that carry a random key kept in the plugin's secrets, so other websites cannot reach it. The app window uses its own browser profile, apart from your usual one.
 - **Tokens stay on your machine.** They live in the plugin's encrypted secrets in Orca. **Disconnect Spotify** deletes them.
 - **Spotify, and LRCLIB for lyrics.** The plugin talks to Spotify's accounts, Web API and image servers. While lyrics are shown, it also asks [LRCLIB](https://lrclib.net), a free and open lyrics database, for the song's lyrics, sending only its title, artist, album and length. Hide the lyrics and no request goes to LRCLIB.
 - **Listening, not recording.** For the music wave, a small helper listens to the Spotify app's sound only, through macOS ScreenCaptureKit. Each moment of sound becomes 32 loudness numbers, which the panel draws, and is then dropped. Nothing is saved or sent anywhere, and the helper runs only while the panel is open and music plays on this Mac. It is built on your Mac from source that ships with the plugin, in `src/audio-helper.ts`.
@@ -212,6 +213,7 @@ Orca runs the TypeScript as written. There is no build step.
 | `src/audio-helper.ts` | The helper's Swift source: listens to the Spotify app and measures 32 frequency bands. |
 | `src/outputs.ts`, `src/output-helper.ts` | Lists and switches the Mac's sound outputs (Bluetooth, AirPlay, displays, USB) through a second Swift helper. |
 | `src/spotify.ts` | Pure helpers: PKCE, the login URL, reading Spotify's player data, finding this Mac. |
+| `src/window.ts`, `src/web-bundle.ts` | The full screen window: a local server that serves the panel's code (built into `src/web-bundle.ts` by `node scripts/build-web.mjs`) with a stand-in for Orca's panel API. |
 | `src/protocol.ts` | The typed contract between the panel and the worker. |
 | `scripts/media/make.sh` | Renders the icon, cover, screenshots and demo GIF from the real panel code. |
 

@@ -5,7 +5,8 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "orca plugin test . --json",
-    "check": "orca plugin check . --json"
+    "check": "orca plugin check . --json",
+    "build:web": "node scripts/build-web.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

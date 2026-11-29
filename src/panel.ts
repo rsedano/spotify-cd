@@ -386,7 +386,7 @@ const app = document.createElement('div')
 app.className = 'app'
 app.innerHTML = `
   <div class="backdrop" id="backdrop"></div>
-  <button class="fs" id="fs" hidden title="Full screen (F)" aria-label="Full screen"></button>
+  <button class="fs" id="fs" title="Open in a full screen window (F)" aria-label="Open in a full screen window"></button>
   <div class="title" id="title"></div>
   <div class="artist" id="artist"></div>
   <div class="device-wrap" id="device-wrap" hidden>
@@ -1360,7 +1360,6 @@ orca.settings.onDidChange(({ key }) => {
     }
   })
 })
-// Full screen, with the browser's own Fullscreen API: Esc leaves it, as everywhere.
 // In full screen everything but the turntable moves into one column beside it.
 const side = document.createElement('div')
 side.className = 'side'
@@ -1382,18 +1381,34 @@ function layOut(full: boolean): void {
     side.remove()
   }
 }
+// In Orca the corner button (or F) opens the turntable in its own full screen window, which the
+// worker serves (src/window.ts) with this same code. In that window the button and F switch the
+// browser's full screen on and off.
+const inWindow = (window as { turntableWindow?: boolean }).turntableWindow === true
 function showFullScreen(): void {
-  const full = document.fullscreenElement === app
-  layOut(full)
-  el.fs.innerHTML = svg(full ? icons.collapse : icons.expand)
-  el.fs.title = full ? 'Exit full screen (Esc)' : 'Full screen (F)'
-  el.fs.setAttribute('aria-label', full ? 'Exit full screen' : 'Full screen')
+  layOut(inWindow)
+  const full = !!document.fullscreenElement
+  el.fs.hidden = inWindow && !document.fullscreenEnabled
+  el.fs.innerHTML = svg(inWindow && full ? icons.collapse : icons.expand)
+  const label = !inWindow ? 'Open in a full screen window' : full ? 'Leave full screen' : 'Full screen'
+  el.fs.title = `${label} (F)`
+  el.fs.setAttribute('aria-label', label)
+}
+async function openWindow(): Promise<void> {
+  el.message.textContent = 'Opening the turntable window…'
+  try {
+    const { opened } = await orca.plugin.request('window.open')
+    el.message.textContent =
+      opened === 'browser' ? 'The turntable opened in your browser. Press F there for full screen.' : ''
+  } catch (error) {
+    fail(error)
+  }
 }
 function toggleFullScreen(): void {
+  if (!inWindow) return void openWindow()
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-  else void app.requestFullscreen().catch((error: unknown) => fail(error))
+  else void document.documentElement.requestFullscreen().catch((error: unknown) => fail(error))
 }
-el.fs.hidden = !document.fullscreenEnabled
 showFullScreen()
 el.fs.addEventListener('click', toggleFullScreen)
 document.addEventListener('fullscreenchange', showFullScreen)
@@ -1401,7 +1416,6 @@ document.addEventListener('keydown', (event) => {
   const target = event.target as HTMLElement | null
   if (event.key !== 'f' && event.key !== 'F') return
   if (event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea')) return
-  if (!document.fullscreenEnabled) return
   event.preventDefault()
   toggleFullScreen()
 })
