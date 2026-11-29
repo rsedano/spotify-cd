@@ -1265,8 +1265,11 @@ document.addEventListener('click', (event) => {
 el.devices.addEventListener('keydown', (event) => {
   const items = Array.from(el.devices.querySelectorAll<HTMLButtonElement>('button'))
   const at = items.indexOf(document.activeElement as HTMLButtonElement)
-  if (event.key === 'Escape') closeDevices(true)
-  else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+  if (event.key === 'Escape') {
+    // Only the menu closes, not the full screen window behind it.
+    event.stopPropagation()
+    closeDevices(true)
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     const step = event.key === 'ArrowDown' ? 1 : -1
     items[(at + step + items.length) % items.length]?.focus()
@@ -1382,17 +1385,15 @@ function layOut(full: boolean): void {
   }
 }
 // In Orca the corner button (or F) opens the turntable in its own full screen window, which the
-// worker serves (src/window.ts) with this same code. In that window the button and F switch the
-// browser's full screen on and off.
+// worker serves (src/window.ts) with this same code. In that window the button and Esc close it,
+// back to Orca.
 const inWindow = (window as { turntableWindow?: boolean }).turntableWindow === true
 function showFullScreen(): void {
   layOut(inWindow)
-  const full = !!document.fullscreenElement
-  el.fs.hidden = inWindow && !document.fullscreenEnabled
-  el.fs.innerHTML = svg(inWindow && full ? icons.collapse : icons.expand)
-  const label = !inWindow ? 'Open in a full screen window' : full ? 'Leave full screen' : 'Full screen'
-  el.fs.title = `${label} (F)`
-  el.fs.setAttribute('aria-label', label)
+  el.fs.innerHTML = svg(inWindow ? icons.collapse : icons.expand)
+  const label = inWindow ? 'Close full screen (Esc)' : 'Open in a full screen window (F)'
+  el.fs.title = label
+  el.fs.setAttribute('aria-label', label.replace(/ \(.*\)$/, ''))
 }
 async function openWindow(): Promise<void> {
   el.message.textContent = 'Opening the turntable window…'
@@ -1404,20 +1405,37 @@ async function openWindow(): Promise<void> {
     fail(error)
   }
 }
-function toggleFullScreen(): void {
-  if (!inWindow) return void openWindow()
-  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-  else void document.documentElement.requestFullscreen().catch((error: unknown) => fail(error))
+/** Leaves the window: its own full screen first when the page asked for one, else the window. */
+function closeWindow(): void {
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => {})
+    return
+  }
+  window.close()
+  // A browser tab the page did not open may refuse to close.
+  setTimeout(() => {
+    if (!window.closed) el.message.textContent = 'Close this tab (⌘W) to go back to Orca.'
+  }, 300)
 }
 showFullScreen()
-el.fs.addEventListener('click', toggleFullScreen)
-document.addEventListener('fullscreenchange', showFullScreen)
+el.fs.addEventListener('click', () => (inWindow ? closeWindow() : void openWindow()))
 document.addEventListener('keydown', (event) => {
   const target = event.target as HTMLElement | null
-  if (event.key !== 'f' && event.key !== 'F') return
   if (event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea')) return
-  event.preventDefault()
-  toggleFullScreen()
+  // Esc first closes the device menu when it is open.
+  if (event.key === 'Escape' && !el.devices.hidden) closeDevices(true)
+  else if (inWindow && event.key === 'Escape') {
+    event.preventDefault()
+    closeWindow()
+  } else if (!inWindow && (event.key === 'f' || event.key === 'F')) {
+    event.preventDefault()
+    void openWindow()
+  } else if (inWindow && (event.key === 'f' || event.key === 'F') && document.fullscreenEnabled) {
+    // In a plain browser tab, F makes the page full screen.
+    event.preventDefault()
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    else void document.documentElement.requestFullscreen().catch(() => {})
+  }
 })
 
 document.addEventListener('visibilitychange', () => {
