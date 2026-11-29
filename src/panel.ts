@@ -38,14 +38,17 @@ body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em;
 }
 
-/* The turntable: a walnut deck with a platter, the record on it and a tonearm. */
+/* The turntable, lit from the top left: a lacquered walnut deck, an aluminium platter, the
+   record on it and a tonearm. */
 .stage {
-  position: relative; width: min(100%, 320px); aspect-ratio: 1; border-radius: 16px; overflow: hidden;
+  position: relative; width: min(100%, 320px); aspect-ratio: 1; border-radius: 14px; overflow: hidden;
   background:
-    radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.10), transparent 60%),
-    repeating-linear-gradient(95deg, rgba(0,0,0,.10) 0 2px, transparent 2px 7px, rgba(255,255,255,.035) 7px 9px, transparent 9px 15px),
-    linear-gradient(160deg, #5a3a24, #3b2416 55%, #2a190f);
-  box-shadow: 0 14px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18), inset 0 -2px 6px rgba(0,0,0,.35);
+    linear-gradient(135deg, rgba(255,240,220,.16), transparent 38%, transparent 70%, rgba(0,0,0,.28)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='a'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0035 0.09' numOctaves='4' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 .05 0 0 0 0 .025 0 0 0 0 .01 2.2 0 0 0 -0.95'/%3E%3C/filter%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.6' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .62 0 0 0 0 .38 1.4 0 0 0 -0.72'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' fill='%234a2d1a'/%3E%3Crect width='100%25' height='100%25' filter='url%28%23a%29'/%3E%3Crect width='100%25' height='100%25' filter='url%28%23b%29' opacity='.35'/%3E%3C/svg%3E") center / cover, #4a2d1a;
+  box-shadow:
+    0 18px 34px -8px rgba(0,0,0,.6), 0 3px 6px rgba(0,0,0,.35),
+    inset 1.5px 1.5px 0 rgba(255,235,210,.28), inset -1.5px -1.5px 0 rgba(0,0,0,.45),
+    inset 0 0 0 4px rgba(0,0,0,.08);
 }
 /* The music wave glows on the deck, around the platter. */
 .wave { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -53,33 +56,41 @@ body {
 .wave-note:empty { display: none; }
 .platter, .disc, .sheen { position: absolute; border-radius: 50%; }
 .platter {
-  /* The aluminium platter: its strobe dots show around the record and turn with it. */
+  /* Machined aluminium with a row of strobe dots on its edge; the dots turn with it. */
   inset: 12%;
   background:
-    radial-gradient(circle, transparent 0 93%, rgba(0,0,0,.35) 93% 94%, transparent 94%),
-    repeating-conic-gradient(#d9dce0 0 3deg, #6f747a 3deg 6deg);
-  box-shadow: 0 6px 18px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.4);
+    radial-gradient(circle, transparent 0 94.2%, #2a2c30 94.2% 95%, transparent 95% 98.6%, rgba(0,0,0,.5) 98.6%),
+    repeating-conic-gradient(#f2f3f5 0 .9deg, #3a3d42 .9deg 1.8deg);
+  box-shadow: 3px 6px 14px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.5);
+}
+.platter::after {
+  /* The light on the brushed metal stays still while the platter turns. */
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(255,255,255,.35), rgba(0,0,0,.35) 25%, rgba(255,255,255,.3) 50%, rgba(0,0,0,.4) 75%, rgba(255,255,255,.35));
+  -webkit-mask: radial-gradient(circle, transparent 0 94%, #000 94.5%);
+          mask: radial-gradient(circle, transparent 0 94%, #000 94.5%);
 }
 .platter, .disc { animation: spin 24s linear infinite; animation-play-state: paused; }
 .playing .platter, .playing .disc { animation-play-state: running; }
 @media (prefers-reduced-motion: reduce) { .platter, .disc { animation-duration: 60s; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 .disc {
-  /* The record: black vinyl with fine grooves and the quiet gaps between tracks. */
+  /* The record: black vinyl with fine grooves, the glossy gaps between tracks, the smooth
+     lead-in at the edge and the run-out near the label. */
   inset: 14%;
   background:
-    radial-gradient(circle, transparent 0 36%, rgba(0,0,0,.6) 36% 38%, transparent 38%),
-    radial-gradient(circle, transparent 0 52%, rgba(255,255,255,.05) 52% 53%, transparent 53% 65%,
-      rgba(255,255,255,.05) 65% 66%, transparent 66% 79%, rgba(255,255,255,.05) 79% 80%, transparent 80% 96%,
-      rgba(255,255,255,.08) 96% 97.5%, transparent 97.5%),
-    repeating-radial-gradient(circle, #141416 0 1px, #0a0a0b 1px 2px);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 2px 4px rgba(0,0,0,.5);
+    radial-gradient(circle, transparent 0 35%, #050505 35% 40%, transparent 40%),
+    radial-gradient(circle, transparent 0 51.5%, #040404 51.5% 52.6%, transparent 52.6% 64.5%,
+      #040404 64.5% 65.6%, transparent 65.6% 78.5%, #040404 78.5% 79.6%, transparent 79.6% 95.5%,
+      #0c0c0d 95.5% 99%, #1d1d1f 99%),
+    repeating-radial-gradient(circle, #121214 0 .6px, #070708 .6px 1.3px, #0f0f11 1.3px 1.9px);
+  box-shadow: 1px 2px 4px rgba(0,0,0,.6);
 }
 /* The center label is the album art. */
 .label {
   position: absolute; inset: 32%; border-radius: 50%; overflow: hidden;
   background: radial-gradient(circle, #f1e6cf, #d9c7a3);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.5);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), inset 0 0 0 1.5px rgba(0,0,0,.18);
 }
 .art {
   position: absolute; inset: 0; border-radius: 50%;
@@ -92,35 +103,38 @@ body {
   position: absolute; left: 50%; top: 12%; width: 22%; height: 7%; margin-left: -11%;
   border-radius: 2px; background: rgba(0,0,0,.3);
 }
-/* Light falling on the vinyl: it stays still while the record turns underneath. */
+/* Light falling on the vinyl: two soft streaks across the grooves and a lit edge, which stay
+   still while the record turns underneath. */
 .sheen {
   inset: 14%; pointer-events: none;
-  background: conic-gradient(from -40deg,
-    transparent 0 3%, rgba(255,255,255,.16) 8%, transparent 14% 50%,
-    rgba(255,255,255,.11) 57%, transparent 63%);
-  -webkit-mask: radial-gradient(circle, transparent 0 18.5%, #000 19%);
-          mask: radial-gradient(circle, transparent 0 18.5%, #000 19%);
+  background:
+    radial-gradient(circle, transparent 0 98.4%, rgba(255,255,255,.12) 99%, transparent 100%),
+    conic-gradient(from -50deg,
+      transparent 0 2%, rgba(255,250,240,.07) 5%, rgba(255,250,240,.2) 8.5%, rgba(255,250,240,.07) 12%, transparent 16% 50%,
+      rgba(220,230,255,.05) 53%, rgba(220,230,255,.14) 57.5%, rgba(220,230,255,.05) 62%, transparent 66%);
+  -webkit-mask: radial-gradient(circle, transparent 0 18.3%, rgba(0,0,0,.5) 19%, #000 40%, #000);
+          mask: radial-gradient(circle, transparent 0 18.3%, rgba(0,0,0,.5) 19%, #000 40%, #000);
+}
+.label-gloss {
+  position: absolute; inset: 37.04%; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255,255,255,.22), transparent 45%, rgba(0,0,0,.15));
 }
 .spindle {
   position: absolute; left: 50%; top: 50%; width: 3.2%; height: 3.2%; transform: translate(-50%, -50%);
   border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #9aa0a6 60%, #4b5056);
-  box-shadow: 0 1px 2px rgba(0,0,0,.6);
+  box-shadow: 1px 1.5px 2px rgba(0,0,0,.6);
 }
-/* The tonearm: it rests beside the platter, drops onto the record while the song plays and
-   moves inward as the song goes on. */
-.tonearm { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.tonearm .arm {
+/* The deck: the tonearm, its base, the buttons and the stylus light are drawn in one SVG. */
+.deck { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.deck .arm {
   transform-box: view-box; transform-origin: 86px 14px; transform: rotate(var(--arm, -6deg));
-  transition: transform 1.2s cubic-bezier(.3,.7,.3,1);
-  filter: drop-shadow(1.5px 2.5px 1.5px rgba(0,0,0,.55));
+  transition: transform 1.4s cubic-bezier(.3,.7,.3,1), filter 1.4s ease;
+  filter: drop-shadow(3px 4.5px 2px rgba(0,0,0,.5));
 }
-/* The speed and the light that shows it is turning. */
-.speed {
-  position: absolute; left: 5%; bottom: 4.5%; display: flex; align-items: center; gap: 5px;
-  font: 600 9px/1 var(--orca-font-sans, system-ui, sans-serif); letter-spacing: .06em; color: rgba(255,240,225,.55);
-}
-.speed i { width: 6px; height: 6px; border-radius: 50%; background: #4a2c1a; box-shadow: inset 0 1px 1px rgba(0,0,0,.5); }
-.playing .speed i { background: #ff5a3c; box-shadow: 0 0 6px #ff5a3c; }
+/* Lowered onto the record, the arm sits closer to its shadow. */
+.playing .deck .arm { filter: drop-shadow(1.4px 2px 1px rgba(0,0,0,.6)); }
+.deck .led { fill: #3a1410; transition: fill .3s ease; }
+.playing .deck .led { fill: #ff4a2e; filter: drop-shadow(0 0 1.2px #ff4a2e); }
 
 .controls { display: flex; align-items: center; gap: 14px; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -236,26 +250,81 @@ app.innerHTML = `
       </div>
     </div>
     <div class="sheen"></div>
-    <div class="spindle"></div>
-    <svg class="tonearm" viewBox="0 0 100 100" aria-hidden="true">
+    <div class="label-gloss"></div>
+    <svg class="deck" viewBox="0 0 100 100" aria-hidden="true">
       <defs>
         <linearGradient id="metal" x1="0" x2="1" y1="0" y2="1">
-          <stop offset="0" stop-color="#f4f5f7"/><stop offset=".5" stop-color="#a7adb4"/><stop offset="1" stop-color="#d6d9dd"/>
+          <stop offset="0" stop-color="#fbfbfc"/><stop offset=".45" stop-color="#a9afb6"/><stop offset=".7" stop-color="#e3e6e9"/><stop offset="1" stop-color="#8c939a"/>
         </linearGradient>
+        <linearGradient id="tube" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color="#7b8189"/><stop offset=".35" stop-color="#f6f7f8"/><stop offset=".6" stop-color="#c3c8cd"/><stop offset="1" stop-color="#6c727a"/>
+        </linearGradient>
+        <linearGradient id="weight" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color="#2a2b2e"/><stop offset=".4" stop-color="#8d9096"/><stop offset=".55" stop-color="#5b5e63"/><stop offset="1" stop-color="#1e1f22"/>
+        </linearGradient>
+        <radialGradient id="base" cx=".35" cy=".3" r=".8">
+          <stop offset="0" stop-color="#3b3d42"/><stop offset="1" stop-color="#111214"/>
+        </radialGradient>
+        <radialGradient id="chrome" cx=".35" cy=".3" r=".75">
+          <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#a3a9b0"/><stop offset="1" stop-color="#50555b"/>
+        </radialGradient>
+        <pattern id="ridges" width=".7" height="10" patternUnits="userSpaceOnUse">
+          <rect width=".35" height="10" fill="rgba(0,0,0,.35)"/>
+        </pattern>
       </defs>
-      <rect x="87.8" y="52.8" width="5.2" height="2.6" rx="1" fill="#1c120b" opacity=".8"/>
-      <circle cx="86" cy="14" r="7.5" fill="#1d1d20"/>
-      <circle cx="86" cy="14" r="7.5" fill="none" stroke="rgba(255,255,255,.18)" stroke-width=".6"/>
+      <!-- The stylus light in the front left corner. -->
+      <circle cx="7.5" cy="7.5" r="3.4" fill="#141416"/>
+      <circle cx="7.5" cy="7.5" r="2.5" fill="url(#chrome)"/>
+      <circle cx="7.5" cy="7.5" r="1" fill="#2c2e32"/>
+      <!-- Start/stop and the speed buttons. -->
+      <rect x="4.5" y="86" width="13" height="8" rx="1.2" fill="#141416"/>
+      <rect x="5.2" y="86.6" width="11.6" height="6.8" rx=".9" fill="url(#metal)"/>
+      <text x="11" y="90.75" text-anchor="middle" font-size="1.7" font-weight="700" letter-spacing=".05" fill="#33363b" font-family="system-ui, sans-serif">START·STOP</text>
+      <rect x="20" y="88.5" width="6" height="4.6" rx=".8" fill="#141416"/>
+      <rect x="20.5" y="89" width="5" height="3.6" rx=".6" fill="url(#metal)"/>
+      <text x="23" y="91.7" text-anchor="middle" font-size="2" font-weight="700" fill="#33363b" font-family="system-ui, sans-serif">33</text>
+      <rect x="27.5" y="88.5" width="6" height="4.6" rx=".8" fill="#141416"/>
+      <rect x="28" y="89" width="5" height="3.6" rx=".6" fill="url(#metal)"/>
+      <text x="30.5" y="91.7" text-anchor="middle" font-size="2" font-weight="700" fill="#33363b" font-family="system-ui, sans-serif">45</text>
+      <circle class="led" cx="23" cy="86.6" r=".8"/>
+      <!-- The tonearm base, the anti-skate dial, the cue lever and the arm rest. -->
+      <circle cx="86" cy="14" r="9" fill="rgba(0,0,0,.35)" transform="translate(1.2 1.6)"/>
+      <circle cx="86" cy="14" r="9" fill="url(#base)"/>
+      <circle cx="86" cy="14" r="9" fill="none" stroke="rgba(255,255,255,.16)" stroke-width=".5"/>
+      <circle cx="86" cy="14" r="6.2" fill="none" stroke="rgba(0,0,0,.6)" stroke-width=".6"/>
+      <circle cx="95" cy="25.5" r="2.4" fill="#141416"/>
+      <circle cx="95" cy="25.5" r="1.8" fill="url(#chrome)"/>
+      <path d="M95 24 V25.5" stroke="#26282c" stroke-width=".45" stroke-linecap="round"/>
+      <rect x="93.6" y="31" width="2.8" height="8" rx="1" fill="#141416"/>
+      <path d="M95 34.5 L91.5 33.4" stroke="url(#metal)" stroke-width="1.1" stroke-linecap="round"/>
+      <circle cx="91.3" cy="33.3" r=".9" fill="#1a1b1d"/>
+      <rect x="91.3" y="54.6" width="3.2" height="3.8" rx=".8" fill="#141416"/>
+      <path d="M91.6 55.2 Q92.9 53.6 94.2 55.2" fill="none" stroke="url(#metal)" stroke-width=".55"/>
       <g class="arm" id="arm">
-        <rect x="83" y="2.5" width="6" height="7" rx="1.4" fill="#2b2b2f" stroke="#5a5d63" stroke-width=".5"/>
-        <path d="M86 9 V62 L84 70" fill="none" stroke="url(#metal)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="86" cy="14" r="3.6" fill="url(#metal)"/>
-        <circle cx="86" cy="14" r="1.3" fill="#3a3d42"/>
-        <path d="M80.6 68.6 L86.4 70.4 L84.6 77.4 L79 75.6 Z" fill="#26262a" stroke="#6b6f76" stroke-width=".45" stroke-linejoin="round"/>
-        <path d="M86.2 71 L89.6 71.8" stroke="url(#metal)" stroke-width=".9" stroke-linecap="round"/>
+        <!-- Counterweight with ridges, behind the pivot. -->
+        <rect x="85.3" y="5" width="1.4" height="6" fill="url(#tube)"/>
+        <rect x="82.6" y=".6" width="6.8" height="6.4" rx="1.1" fill="url(#weight)"/>
+        <rect x="82.6" y=".6" width="6.8" height="6.4" rx="1.1" fill="url(#ridges)"/>
+        <rect x="82.6" y="5.6" width="6.8" height="1" fill="#141416"/>
+        <!-- The S-shaped arm tube. -->
+        <path d="M86 15 L86 34 C86 44 89 49 88.4 57 C87.9 63 84.6 66 84 69" fill="none" stroke="#5d636a" stroke-width="2" stroke-linecap="round"/>
+        <path d="M86 15 L86 34 C86 44 89 49 88.4 57 C87.9 63 84.6 66 84 69" fill="none" stroke="url(#tube)" stroke-width="1.55" stroke-linecap="round"/>
+        <path d="M85.6 16 L85.6 34 C85.6 44 88.6 49 88 57" fill="none" stroke="rgba(255,255,255,.7)" stroke-width=".35" stroke-linecap="round"/>
+        <!-- The gimbal at the pivot. -->
+        <circle cx="86" cy="14" r="4" fill="url(#chrome)"/>
+        <circle cx="86" cy="14" r="4" fill="none" stroke="rgba(0,0,0,.45)" stroke-width=".35"/>
+        <circle cx="86" cy="14" r="1.8" fill="#26282c"/>
+        <circle cx="85.5" cy="13.5" r=".6" fill="rgba(255,255,255,.5)"/>
+        <!-- The headshell, its finger lift and the cartridge. -->
+        <path d="M84 69 L84.6 70" stroke="url(#tube)" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M80.2 68 L86.6 69.8 L84.9 77.4 L78.6 75.6 Z" fill="#1b1c1f" stroke="#7d838a" stroke-width=".35" stroke-linejoin="round"/>
+        <path d="M86.4 71 Q88.6 70.9 90.2 72.6" fill="none" stroke="url(#tube)" stroke-width=".8" stroke-linecap="round"/>
+        <path d="M80.9 70.2 L85.2 71.4 L84.1 76.1 L79.8 74.9 Z" fill="#0d0d0f"/>
+        <path d="M80.9 70.2 L85.2 71.4 L85 72.3 L80.7 71.1 Z" fill="#c62828"/>
+        <circle cx="81.7" cy="74.3" r=".35" fill="#c9ced3"/>
       </g>
     </svg>
-    <div class="speed"><i></i>33⅓</div>
+    <div class="spindle"></div>
   </div>
   <div class="wave-note" id="wave-note"></div>
   <div class="controls">
@@ -421,7 +490,7 @@ function moveArm(): void {
   const position = readClock()
   const progress =
     track && track.durationMs > 0 && Number.isFinite(position) ? Math.min(1, Math.max(0, position / track.durationMs)) : 0
-  const angle = playing ? 10 + progress * 14 : REST_ANGLE
+  const angle = playing ? 8 + progress * 16 : REST_ANGLE
   if (Math.abs(angle - armAngle) < 0.05) return
   armAngle = angle
   el.arm.style.setProperty('--arm', `${angle.toFixed(2)}deg`)

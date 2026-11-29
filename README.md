@@ -17,7 +17,7 @@
 
 <img src="docs/demo.gif" width="300" align="right" alt="The panel playing a song while the record turns and the tonearm plays it.">
 
-- **A record for every song.** The song plays as a vinyl record on a wooden turntable, with the album art as its center label. The record spins while the music plays. The tonearm drops onto the record, moves toward the label as the song goes on, and lifts back to its rest when you pause.
+- **A record for every song.** The song plays as a vinyl record on a walnut turntable, with the album art as its center label, an aluminium platter with strobe dots and an S-shaped tonearm. The record spins while the music plays. The tonearm drops onto the record, moves toward the label as the song goes on, and lifts back to its rest when you pause.
 - **A wave that feels the beat.** A glowing wave around the record moves with the bass, mids and treble of what Spotify plays on your Mac, in the colors of the album cover. Every kick drum sends a ring rolling out.
 - **The song on top.** The song name, the artist and the device it plays on sit above the turntable.
 - **Karaoke lyrics.** Lyrics under the turntable follow the singer: each word of the current line fills in as it is sung, in a color taken from the album art. **Hide lyrics** tucks them away, and the panel remembers your choice.
