@@ -40,6 +40,16 @@ declare global {
    *  Spotify is not open there yet; choosing it starts the Spotify app. */
   type DeviceChoice = { id: string; name: string; type: string; active: boolean; isThisMac: boolean }
 
+  /** One of this Mac's sound outputs. Bluetooth devices that are paired but not connected, and
+   *  AirPlay speakers and TVs, have `connected: false`. */
+  type MacOutput = {
+    id: string
+    name: string
+    kind: 'builtin' | 'display' | 'wired' | 'bluetooth' | 'airplay'
+    active: boolean
+    connected: boolean
+  }
+
   type AudioWaveStatus = {
     state: 'off' | 'starting' | 'running' | 'unavailable'
     reason?: string
@@ -68,6 +78,12 @@ declare module 'orca' {
     'player.devices': { output: DeviceChoice[] }
     /** Moves playback to a device from `player.devices` and answers the new state. */
     'player.transfer': { input: { deviceId: string }; output: PlayerState }
+    /** This Mac's sound outputs: speakers, Bluetooth, AirPlay, HDMI and USB. */
+    'output.list': { output: MacOutput[] }
+    /** Plays Spotify on this Mac through one output. AirPlay opens Sound settings to finish. */
+    'output.select': { input: { id: string; name: string }; output: PlayerState }
+    /** Opens macOS Bluetooth settings, to pair a new device. */
+    'output.bluetoothSettings': { output: { opened: boolean } }
     /** An album image as a data: URL, since panels cannot load from the network. */
     'art.get': { input: { url: string }; output: { dataUrl: string } }
     /** The exact position from the Spotify app on this Mac; null when it cannot be read. */

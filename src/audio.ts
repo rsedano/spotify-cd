@@ -18,18 +18,25 @@ const IDLE_STOP_MS = 8000
 const POST_EVERY_MS = 66
 const RETRY_MS: Record<string, number> = { permission: 30_000, needs_tools: 60_000, unsupported: Infinity }
 
-/** Compiles the helper once per source version into ~/Library/Caches, and answers its path. */
-export async function buildHelper(): Promise<string> {
+/**
+ * Compiles a Swift helper once per source version into ~/Library/Caches, and answers its path.
+ * `purpose` finishes the sentences that explain a failure, such as "make the wave follow the music".
+ */
+export async function buildHelper(
+  code = SWIFT_SOURCE,
+  name = 'spotify-audio',
+  purpose = 'make the wave follow the music'
+): Promise<string> {
   if (process.platform !== 'darwin') {
-    throw Object.assign(new Error('The music wave needs macOS.'), { code: 'unsupported' })
+    throw Object.assign(new Error(`macOS is needed to ${purpose}.`), { code: 'unsupported' })
   }
-  const hash = createHash('sha256').update(SWIFT_SOURCE).digest('hex').slice(0, 12)
+  const hash = createHash('sha256').update(code).digest('hex').slice(0, 12)
   const dir = join(homedir(), 'Library', 'Caches', 'cd-player-for-spotify')
-  const binary = join(dir, `spotify-audio-${hash}`)
+  const binary = join(dir, `${name}-${hash}`)
   if (existsSync(binary)) return binary
   mkdirSync(dir, { recursive: true })
   const source = `${binary}.swift`
-  writeFileSync(source, SWIFT_SOURCE)
+  writeFileSync(source, code)
   await new Promise<void>((resolve, reject) =>
     execFile(
       'xcrun',
@@ -44,8 +51,8 @@ export async function buildHelper(): Promise<string> {
           Object.assign(
             new Error(
               missing
-                ? "Install Apple's Command Line Tools (run xcode-select --install) to make the wave follow the music."
-                : `Building the audio helper failed: ${String(stderr).split('\n')[0] || error.message}`
+                ? `Install Apple's Command Line Tools (run xcode-select --install) to ${purpose}.`
+                : `Building the ${name} helper failed: ${String(stderr).split('\n')[0] || error.message}`
             ),
             { code: missing ? 'needs_tools' : 'failed' }
           )

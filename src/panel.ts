@@ -16,6 +16,9 @@ const icons = {
   phone: '<path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 3v13h8V5zm3 14.5a1 1 0 1 0 2 0 1 1 0 0 0-2 0z"/>',
   tv: '<path d="M3 5h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v1.5h3V21H7v-1.5h3V18H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2v9h16V7z"/>',
   box: '<path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm0 2.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/>',
+  headphones: '<path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/>',
+  airplay: '<path d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-3.2l-1.7-2H20V6H4v9h2.9l-1.7 2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm9 9 6 7H6z"/>',
+  bluetooth: '<path d="M11 2h1l5.5 5.5L13.4 12l4.1 4.5L12 22h-1v-7.6l-4.3 4.3-1.4-1.4L10.6 12 5.3 6.7l1.4-1.4L11 9.6zm2 2.4v5.2l2.6-2.6zm0 10v5.2l2.6-2.6z"/>',
   check: '<path d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/>',
   chevron: '<path d="M7 10l5 5 5-5z"/>',
   laptop: '<path d="M5 5h14a1 1 0 0 1 1 1v9H4V6a1 1 0 0 1 1-1zm1 2v6h12V7zM2 17h20v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>'
@@ -174,6 +177,10 @@ button:disabled { cursor: default; opacity: .45; }
   box-shadow: 0 10px 28px rgba(0,0,0,.35);
 }
 .devices[hidden] { display: none; }
+.devices { max-height: min(440px, 70vh); overflow-y: auto; }
+.devices .head + .head, .devices .section + .head { margin-top: 4px; border-top: 1px solid var(--orca-border); padding-top: 9px; }
+.devices .more { color: var(--orca-muted-foreground); font-size: 12px; }
+.devices .more > svg { width: 16px; height: 16px; }
 .devices .head { padding: 6px 8px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--orca-muted-foreground); }
 .devices .note { padding: 6px 8px 8px; font-size: 12px; color: var(--orca-muted-foreground); }
 .devices button {
@@ -818,47 +825,137 @@ function closeDevices(focus = false): void {
   if (focus) el.device.focus()
 }
 
+function outputIcon(kind: MacOutput['kind'], name: string): string {
+  if (kind === 'builtin') return icons.laptop
+  if (kind === 'airplay') return icons.airplay
+  if (kind === 'display') return icons.tv
+  if (kind === 'bluetooth') return /airpods|buds|head|ear|beats|wh-|qc/i.test(name) ? icons.headphones : icons.box
+  return icons.speaker
+}
+
+/** One row of the device menu. */
+function menuItem(icon: string, name: string, detail: string, on: boolean, choose: () => void): HTMLButtonElement {
+  const item = document.createElement('button')
+  item.setAttribute('role', 'menuitemradio')
+  item.setAttribute('aria-checked', String(on))
+  item.className = on ? 'on' : ''
+  item.innerHTML = `${svg(icon)}<span class="name"><b></b><small></small></span>${on ? `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true">${icons.check}</svg>` : ''}`
+  const [label, small] = [item.querySelector('b'), item.querySelector('small')]
+  if (label) label.textContent = name
+  if (small) small.textContent = detail
+  item.addEventListener('click', choose)
+  return item
+}
+
+function menuSection(title: string): HTMLElement {
+  const head = document.createElement('div')
+  head.className = 'head'
+  head.textContent = title
+  const section = document.createElement('div')
+  section.className = 'section'
+  section.innerHTML = '<div class="note">Looking…</div>'
+  el.devices.append(head, section)
+  return section
+}
+
 async function openDevices(): Promise<void> {
   if (!el.devices.hidden) return closeDevices()
   el.devices.hidden = false
   el.device.setAttribute('aria-expanded', 'true')
-  el.devices.innerHTML = '<div class="head">Play on</div><div class="note">Looking for devices…</div>'
-  let devices: DeviceChoice[]
-  try {
-    devices = await orca.plugin.request('player.devices')
-  } catch (error) {
-    const note = el.devices.querySelector('.note')
-    if (note) note.textContent = error instanceof Error ? error.message : 'Could not list the devices.'
-    return
+  el.devices.innerHTML = ''
+  const connect = menuSection('Spotify devices')
+  const sound = menuSection('Sound from this Mac')
+  const footer = menuItem(icons.bluetooth, 'Pair a Bluetooth device…', 'Opens Bluetooth settings', false, () => {
+    closeDevices(true)
+    void orca.plugin.request('output.bluetoothSettings').catch(fail)
+  })
+  footer.setAttribute('role', 'menuitem')
+  footer.removeAttribute('aria-checked')
+  footer.classList.add('more')
+  el.devices.append(footer)
+  const focusFirst = () => {
+    if (!el.devices.contains(document.activeElement)) el.devices.querySelector<HTMLButtonElement>('button')?.focus()
   }
-  if (el.devices.hidden) return
-  el.devices.innerHTML = '<div class="head">Play on</div>'
-  for (const device of devices) {
-    const playingHere = device.active || (!!current?.device?.isThisMac && device.isThisMac)
-    const item = document.createElement('button')
-    item.setAttribute('role', 'menuitemradio')
-    item.setAttribute('aria-checked', String(playingHere))
-    item.className = playingHere ? 'on' : ''
-    item.innerHTML = `${svg(deviceIcon(device.type))}<span class="name"><b></b><small></small></span>${playingHere ? `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true">${icons.check}</svg>` : ''}`
-    const [name, detail] = [item.querySelector('b'), item.querySelector('small')]
-    if (name) name.textContent = device.isThisMac ? 'This Mac' : device.name
-    if (detail) {
-      detail.textContent = playingHere
-        ? 'Playing now'
-        : device.isThisMac
-          ? device.id === 'this-mac' ? 'Opens Spotify' : device.name
-          : device.type || 'Spotify Connect'
+
+  const showConnect = orca.plugin.request('player.devices').then(
+    (devices) => {
+      connect.innerHTML = ''
+      for (const device of devices) {
+        const on = device.active || (!!current?.device?.isThisMac && device.isThisMac)
+        const detail = on
+          ? 'Playing now'
+          : device.isThisMac
+            ? device.id === 'this-mac' ? 'Opens Spotify' : device.name
+            : device.type || 'Spotify Connect'
+        connect.append(
+          menuItem(deviceIcon(device.type), device.isThisMac ? 'This Mac' : device.name, detail, on, () =>
+            void chooseDevice(device, on)
+          )
+        )
+      }
+      if (devices.length < 2) {
+        const note = document.createElement('div')
+        note.className = 'note'
+        note.textContent = 'Open Spotify on a phone, speaker or another computer to see it here.'
+        connect.append(note)
+      }
+    },
+    (error) => {
+      connect.innerHTML = '<div class="note"></div>'
+      const note = connect.querySelector('.note')
+      if (note) note.textContent = error instanceof Error ? error.message : 'Could not list the devices.'
     }
-    item.addEventListener('click', () => void chooseDevice(device, playingHere))
-    el.devices.append(item)
+  )
+
+  const showSound = orca.plugin.request('output.list', undefined, { timeoutMs: 60_000 }).then(
+    (outputs) => {
+      sound.innerHTML = ''
+      const onMac = !!current?.device?.isThisMac
+      for (const output of outputs) {
+        const on = output.active && onMac
+        const detail = on
+          ? 'Playing now'
+          : output.kind === 'airplay'
+            ? 'AirPlay'
+            : output.kind === 'bluetooth'
+              ? output.connected ? 'Bluetooth' : 'Bluetooth · connects when chosen'
+              : output.active
+                ? "This Mac's sound output"
+                : output.kind === 'builtin' ? 'Built-in' : output.kind === 'display' ? 'Display' : 'Wired'
+        sound.append(
+          menuItem(outputIcon(output.kind, output.name), output.name, detail, on, () => void chooseOutput(output, on))
+        )
+      }
+      if (outputs.length === 0) sound.innerHTML = '<div class="note">No other sound outputs found.</div>'
+    },
+    (error) => {
+      sound.innerHTML = '<div class="note"></div>'
+      const note = sound.querySelector('.note')
+      if (note) note.textContent = error instanceof Error ? error.message : 'Could not list the sound outputs.'
+    }
+  )
+  await showConnect
+  focusFirst()
+  await showSound
+}
+
+async function chooseOutput(output: MacOutput, already: boolean): Promise<void> {
+  closeDevices(true)
+  if (already || busy || !current) return
+  busy = true
+  render(current)
+  el.message.textContent =
+    output.kind === 'bluetooth' && !output.connected ? `Connecting ${output.name}…` : `Switching the sound to ${output.name}…`
+  try {
+    // Connecting a Bluetooth device, or starting Spotify on this Mac, takes a few seconds.
+    const next = await orca.plugin.request('output.select', { id: output.id, name: output.name }, { timeoutMs: 60_000 })
+    busy = false
+    render(next)
+  } catch (error) {
+    busy = false
+    fail(error)
+    if (current) render(current)
   }
-  if (devices.length < 2) {
-    const note = document.createElement('div')
-    note.className = 'note'
-    note.textContent = 'Open Spotify on a phone, speaker or another computer to see it here.'
-    el.devices.append(note)
-  }
-  el.devices.querySelector<HTMLButtonElement>('button[aria-checked="false"], button')?.focus()
 }
 
 async function chooseDevice(device: DeviceChoice, already: boolean): Promise<void> {

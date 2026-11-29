@@ -24,6 +24,7 @@ import {
 } from './spotify'
 import { AudioMeter, startHelper } from './audio'
 import { findLyrics } from './lyrics'
+import { runOutputHelper, sortOutputs } from './outputs'
 import { startMcpServer, type McpTool } from './mcp'
 
 const REFRESH = 'refreshToken'
@@ -34,6 +35,8 @@ const ART_LIMIT = 700_000
 const DEVICE_WAIT_MS = 15_000
 /** The device id that stands for this Mac before Spotify is open there. */
 const THIS_MAC = 'this-mac'
+const SOUND_SETTINGS = 'x-apple.systempreferences:com.apple.Sound-Settings.extension'
+const BLUETOOTH_SETTINGS = 'x-apple.systempreferences:com.apple.BluetoothSettings'
 const WEB_PLAYER = 'https://open.spotify.com'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -72,6 +75,12 @@ export const system = {
     const positionMs = Number(ms)
     if (!uri || !Number.isFinite(positionMs)) return null
     return { uri, positionMs, playing: state === 'playing', sampledAt }
+  },
+  /** Runs a command of the helper that lists and switches this Mac's sound outputs. */
+  macOutputs: runOutputHelper,
+  /** Opens a System Settings pane. */
+  async openSettings(url: string): Promise<void> {
+    await run('open', [url])
   },
   /** Builds (once) and starts the helper that measures the Spotify app's sound. */
   startAudioHelper: startHelper,
@@ -315,23 +324,53 @@ export default function activate(orca: OrcaWorkerApi): void {
     return choices.sort((a, b) => Number(b.isThisMac) - Number(a.isThisMac))
   }
 
-  /** The device a person named: an exact name, else the only one containing the words. */
-  function pickDevice(devices: DeviceChoice[], wanted: string): DeviceChoice {
+  /** The items a person named: those with exactly that name, else those containing it. */
+  function byName<T extends { name: string }>(items: T[], wanted: string): T[] {
     const name = normalizeName(wanted)
-    if (!name) throw fail('invalid_params', 'Say which device to play on.')
-    if (/^(this )?(mac|computer|laptop)$/.test(name)) {
-      const mac = devices.find((device) => device.isThisMac)
-      if (mac) return mac
+    const exact = items.filter((item) => normalizeName(item.name) === name)
+    return exact.length > 0 ? exact : items.filter((item) => normalizeName(item.name).includes(name))
+  }
+
+  /** This Mac's sound outputs; none on other systems. Bluetooth and AirPlay are best effort. */
+  async function listOutputs(): Promise<MacOutput[]> {
+    let now: MacOutput[]
+    try {
+      now = (await system.macOutputs(['list'])) as MacOutput[]
+    } catch (error) {
+      if ((error as Fail).code === 'unsupported') return []
+      throw error
     }
-    const exact = devices.filter((device) => normalizeName(device.name) === name)
-    const partial = devices.filter((device) => normalizeName(device.name).includes(name))
-    const found = exact.length === 1 ? exact : partial
-    if (found.length === 1) return found[0]
-    const names = devices.map((device) => (device.isThisMac ? 'this Mac' : device.name)).join(', ')
-    throw fail(
-      'no_device',
-      found.length > 1 ? `More than one device matches "${wanted}": ${names}.` : `No device called "${wanted}". Devices: ${names}.`
+    const [paired, airplay] = await Promise.all(
+      ['bluetooth', 'airplay'].map((command) =>
+        system.macOutputs([command]).then(
+          (found) => found as MacOutput[],
+          (error) => {
+            orca.log(`Listing ${command} outputs failed: ${(error as Error).message}`)
+            return []
+          }
+        )
+      )
     )
+    return sortOutputs([...now, ...paired, ...airplay])
+  }
+
+  /** Plays Spotify on this Mac through one sound output. macOS lets only its own Sound settings
+   *  switch to AirPlay, so for AirPlay this opens them and says what to choose there. */
+  async function selectOutput(id: string, name: string): Promise<PlayerState> {
+    let note: string | null = null
+    try {
+      if (id.startsWith('ap:')) {
+        await system.openSettings(SOUND_SETTINGS)
+        note = `Choose ${name} under Output in Sound settings to finish.`
+      } else {
+        await system.macOutputs(['select', id])
+      }
+    } catch (error) {
+      return { ...(await state()), message: (error as Error).message }
+    }
+    const now = await state()
+    const next = now.connection === 'connected' && !now.device?.isThisMac ? await toMac() : now
+    return note && !next.message ? { ...next, message: note } : next
   }
 
   /** Moves playback to one device and keeps it playing. */
@@ -523,6 +562,15 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('player.devices', () => listDevices())
 
   orca.panels.handle('player.transfer', ({ deviceId }) => transfer(String(deviceId ?? '')))
+
+  orca.panels.handle('output.list', () => listOutputs())
+
+  orca.panels.handle('output.select', ({ id, name }) => selectOutput(String(id ?? ''), String(name ?? '')))
+
+  orca.panels.handle('output.bluetoothSettings', async () => {
+    await system.openSettings(BLUETOOTH_SETTINGS)
+    return { opened: true }
+  })
 
   orca.panels.handle('art.get', async ({ url }) => {
     if (!isSpotifyImageUrl(url)) throw fail('invalid_url', 'Not a Spotify image.')
@@ -731,37 +779,77 @@ export default function activate(orca: OrcaWorkerApi): void {
     },
     {
       name: 'spotify_devices',
-      description: 'List the devices Spotify can play on (this Mac, phones, speakers, TVs), and which one plays now.',
+      description:
+        'List where Spotify can play: Spotify Connect devices (this Mac, phones, speakers, TVs) and this ' +
+        "Mac's sound outputs (built-in speakers, Bluetooth headphones and speakers, AirPlay, HDMI, USB).",
       inputSchema: { type: 'object', properties: {} },
       async run() {
         await requireLogin()
-        const devices = await listDevices()
-        return devices
-          .map(
-            (device) =>
-              `- ${device.isThisMac ? `This Mac${device.id === THIS_MAC ? ' (Spotify opens when chosen)' : ` (${device.name})`}` : device.name}` +
-              `${device.type ? `, ${device.type}` : ''}${device.active ? ', playing now' : ''}`
-          )
-          .join('\n')
+        const [devices, outputs] = await Promise.all([listDevices(), listOutputs().catch(() => [])])
+        const connect = devices.map(
+          (device) =>
+            `- ${device.isThisMac ? `This Mac${device.id === THIS_MAC ? ' (Spotify opens when chosen)' : ` (${device.name})`}` : device.name}` +
+            `${device.type ? `, ${device.type}` : ''}${device.active ? ', playing now' : ''}`
+        )
+        const kinds: Record<MacOutput['kind'], string> = {
+          builtin: 'built-in', display: 'display', wired: 'wired', bluetooth: 'Bluetooth', airplay: 'AirPlay'
+        }
+        const sound = outputs.map(
+          (output) =>
+            `- ${output.name}, ${kinds[output.kind]}${output.active ? ', current output' : ''}` +
+            `${output.kind === 'bluetooth' && !output.connected ? ', paired (connects when chosen)' : ''}`
+        )
+        return [
+          'Spotify devices:',
+          ...connect,
+          ...(sound.length > 0 ? ['', 'Sound from this Mac:', ...sound] : [])
+        ].join('\n')
       }
     },
     {
       name: 'spotify_transfer',
       description:
-        'Move what Spotify plays to another device, such as "iPhone", "Kitchen speaker" or "this Mac", and keep it playing. ' +
-        'spotify_devices lists the names.',
+        'Move what Spotify plays to a device by name and keep it playing: a Spotify Connect device such as ' +
+        '"iPhone" or "this Mac", or one of this Mac\'s sound outputs such as "AirPods", a Bluetooth speaker ' +
+        'or an AirPlay TV. spotify_devices lists the names.',
       inputSchema: {
         type: 'object',
-        properties: { device: { type: 'string', description: 'The device name, or part of it. "this Mac" means this computer.' } },
+        properties: { device: { type: 'string', description: 'The device or output name, or part of it.' } },
         required: ['device']
       },
       async run(args) {
         await requireLogin()
-        const device = pickDevice(await listDevices(), String(args.device ?? ''))
-        const next = await transfer(device.id)
-        orca.panels.post('player.changed', next)
-        if (next.message) throw fail('transfer_failed', next.message)
-        return `Moved Spotify to ${device.isThisMac ? 'this Mac' : device.name}.`
+        const wanted = String(args.device ?? '').trim()
+        if (!wanted) throw fail('invalid_params', 'Say which device to play on.')
+        const devices = await listDevices()
+        const mac = /^(this )?(mac|computer|laptop)$/i.test(wanted)
+        const connect = mac ? devices.filter((device) => device.isThisMac) : byName(devices, wanted)
+        if (connect.length === 1) {
+          const next = await transfer(connect[0].id)
+          orca.panels.post('player.changed', next)
+          if (next.message) throw fail('transfer_failed', next.message)
+          return `Moved Spotify to ${connect[0].isThisMac ? 'this Mac' : connect[0].name}.`
+        }
+        const outputs = await listOutputs().catch(() => [])
+        const sound = connect.length === 0 ? byName(outputs, wanted) : []
+        if (sound.length === 1) {
+          const output = sound[0]
+          const next = await selectOutput(output.id, output.name)
+          orca.panels.post('player.changed', next)
+          if (output.kind === 'airplay') return `Spotify plays on this Mac. ${next.message ?? ''}`.trim()
+          if (next.message) throw fail('transfer_failed', next.message)
+          return `Playing on this Mac through ${output.name}.`
+        }
+        const names = [
+          ...devices.map((device) => (device.isThisMac ? 'this Mac' : device.name)),
+          ...outputs.map((output) => output.name)
+        ].join(', ')
+        throw fail(
+          'no_device',
+          connect.length + sound.length > 1
+            ? `More than one device matches "${wanted}": ${names}.`
+            : `No device called "${wanted}". Devices: ${names}.`
+        )
       }
     },
     {
@@ -780,7 +868,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '1.8.0' },
+    info: { name: 'spotify-cd', version: '1.9.0' },
     log: (message) => orca.log(message)
   })
 

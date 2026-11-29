@@ -18,6 +18,24 @@ main.system.startPlayer = async () => {
   started.push('start')
   return 'none'
 }
+// This Mac's sound outputs, as the native helper would answer them.
+let selected: string[] = []
+let opened: string[] = []
+main.system.macOutputs = async (args: string[]) => {
+  if (args[0] === 'list') {
+    return [
+      { id: 'ca:speakers', name: 'MacBook Pro Speakers', kind: 'builtin', active: true, connected: true },
+      { id: 'ca:hdmi', name: 'Monitor', kind: 'display', active: false, connected: true }
+    ]
+  }
+  if (args[0] === 'bluetooth') return [{ id: 'bt:aa', name: 'AirPods Pro', kind: 'bluetooth', active: false, connected: false }]
+  if (args[0] === 'airplay') throw new Error('no network')
+  selected.push(args[1])
+  return { ok: true }
+}
+main.system.openSettings = async (url: string) => {
+  opened.push(url)
+}
 type Call = { method: string; url: string; body?: string }
 
 function stubSpotify(routes: Record<string, (call: Call) => Response>): Call[] {
@@ -377,5 +395,29 @@ test('offers this Mac even when Spotify is not open on it', async () => {
   const worker = await mountWorker(main, { host })
   const devices = await worker.request('player.devices')
   assert.deepEqual(devices[0], { id: 'this-mac', name: 'This Mac', type: 'Computer', active: false, isThisMac: true })
+  await worker.deactivate()
+})
+
+test('lists this Mac\'s sound outputs, and plays through the one chosen', async () => {
+  selected = []
+  opened = []
+  stubSpotify({
+    'GET /v1/me/player/devices': () => json({ devices: [mac] }),
+    'GET /v1/me/player': () => json({ is_playing: true, device: { ...mac, is_active: true }, item: { id: 't', name: 'Song' } })
+  })
+  const host = mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn })
+  const worker = await mountWorker(main, { host })
+  const outputs = await worker.request('output.list')
+  // AirPlay failing to list leaves the others; connected outputs come first.
+  assert.deepEqual(outputs.map((output) => output.id), ['ca:speakers', 'ca:hdmi', 'bt:aa'])
+
+  const state = await worker.request('output.select', { id: 'bt:aa', name: 'AirPods Pro' })
+  assert.deepEqual(selected, ['bt:aa'])
+  assert.equal(state.message, null)
+
+  // macOS lets only its Sound settings switch to AirPlay, so that is opened with a hint.
+  const airplay = await worker.request('output.select', { id: 'ap:Living Room', name: 'Living Room' })
+  assert.equal(opened.length, 1)
+  assert.match(airplay.message ?? '', /Choose Living Room under Output in Sound settings/)
   await worker.deactivate()
 })
