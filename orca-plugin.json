@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "spotify-cd",
   "name": "Turntable for Spotify",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "description": "Your Spotify music as a vinyl record on a turntable in Orca's sidebar, with a wave that moves to the bass and drums in the cover's colors, karaoke lyrics, your recent artists as records, playback controls and a device menu for Spotify Connect, Bluetooth and AirPlay. Ask any agent to play a song, and the sound comes out of your Mac.",
   "author": {
     "name": "rsedano",

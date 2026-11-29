@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- The real panel (build/panel.js, compiled from src/panel.ts) over a stand-in Orca host.
      Query: state=playing|iphone|idle|setup|disconnected, theme=dark|light, cover=neon|paper|tide,
-     angle=<degrees> freezes the disc at that angle, lyrics=off hides the lyrics, menu=open opens the device menu,
+     angle=<degrees> freezes the disc at that angle, lyrics=off hides the lyrics, menu=open opens the device menu, full=1 shows the full screen layout,
      at=<ms> is the song position, beat=<ms> shifts the simulated music, wave=off hides the wave. -->
 <html class="dark">
 <head>
@@ -126,6 +126,11 @@ window.orca = {
 <script type="module" src="build/panel.js"></script>
 <script>
 // menu=open shows the device menu, as if the device line had been clicked.
+// full=1 lays the panel out as in full screen, which headless Chrome cannot enter.
+if (q.get('full') === '1') setTimeout(() => {
+  Object.defineProperty(Document.prototype, 'fullscreenElement', { get: () => document.querySelector('.app') })
+  document.dispatchEvent(new Event('fullscreenchange'))
+}, 200)
 if (q.get('menu') === 'open') setTimeout(() => document.getElementById('device')?.click(), 300)
 </script>
 </head>

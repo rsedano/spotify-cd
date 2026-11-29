@@ -20,6 +20,8 @@ const icons = {
   airplay: '<path d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-3.2l-1.7-2H20V6H4v9h2.9l-1.7 2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm9 9 6 7H6z"/>',
   bluetooth: '<path d="M11 2h1l5.5 5.5L13.4 12l4.1 4.5L12 22h-1v-7.6l-4.3 4.3-1.4-1.4L10.6 12 5.3 6.7l1.4-1.4L11 9.6zm2 2.4v5.2l2.6-2.6zm0 10v5.2l2.6-2.6z"/>',
   check: '<path d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/>',
+  expand: '<path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/>',
+  collapse: '<path d="M8 4h2v6H4V8h4zm6 0h2v4h4v2h-6zM4 14h6v6H8v-4H4zm10 0h6v2h-4v4h-2z"/>',
   chevron: '<path d="M7 10l5 5 5-5z"/>',
   laptop: '<path d="M5 5h14a1 1 0 0 1 1 1v9H4V6a1 1 0 0 1 1-1zm1 2v6h12V7zM2 17h20v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>'
 }
@@ -236,6 +238,59 @@ html.light .devices .tick { fill: #12813a; }
 .app { --karaoke: var(--orca-foreground); --karaoke-dim: color-mix(in srgb, var(--orca-foreground) 35%, transparent); }
 html.dark .app.tinted { --karaoke: hsl(var(--k-h) var(--k-s) 72%); }
 html.light .app.tinted { --karaoke: hsl(var(--k-h) var(--k-s) 36%); }
+
+/* Full screen: the turntable large on the left; the song, controls, lyrics and recent artists on
+   the right; the album cover, blurred, behind everything. Always dark, whatever Orca's theme. */
+.fs {
+  position: absolute; top: 10px; right: 10px; z-index: 5; display: grid; place-items: center;
+  width: 28px; height: 28px; padding: 0; border-radius: 7px; border: 1px solid transparent;
+  background: none; color: var(--orca-muted-foreground);
+}
+.fs:hover { color: var(--orca-foreground); border-color: var(--orca-border); }
+.fs:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; }
+.fs svg { width: 16px; height: 16px; fill: currentColor; }
+.fs[hidden] { display: none; }
+.backdrop { display: none; }
+.app > .title { padding: 0 30px; }
+.app.full > .title { padding: 0; }
+.app { position: relative; }
+.app.full {
+  --orca-foreground: #f4f4f5; --orca-muted-foreground: rgba(255,255,255,.62); --orca-border: rgba(255,255,255,.16);
+  --orca-secondary: rgba(255,255,255,.1); --orca-secondary-foreground: #fff; --orca-primary: #fff;
+  --orca-primary-foreground: #111; --orca-card: rgba(20,20,24,.92); --orca-popover: rgba(24,24,28,.96);
+  --orca-popover-foreground: #f4f4f5; --orca-accent: rgba(255,255,255,.1); --orca-muted: rgba(255,255,255,.08);
+  --karaoke: #fff;
+  position: fixed; inset: 0; overflow: hidden; color: var(--orca-foreground); background: #050506;
+  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6vw; padding: 4vh 5vw;
+}
+.app.full.tinted { --karaoke: hsl(var(--k-h) var(--k-s) 72%); }
+.app.full > .stage { flex: none; width: min(84vh, 48vw); margin: 0; }
+.side { display: contents; }
+.app.full > .side {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  width: min(460px, 34vw); max-height: 92vh; overflow-y: auto; scrollbar-width: none;
+}
+.app.full > .backdrop {
+  display: block; position: absolute; inset: -10%; z-index: 0; pointer-events: none;
+  background: center / cover no-repeat; filter: blur(60px) saturate(1.6) brightness(.5);
+}
+.app.full > .stage, .app.full > .side { position: relative; z-index: 1; }
+.app.full > .fs { position: fixed; top: 18px; right: 18px; z-index: 2; }
+.app.full .title { font-size: clamp(20px, 2.4vw, 34px); -webkit-line-clamp: 3; }
+.app.full .artist { font-size: clamp(14px, 1.5vw, 20px); margin-top: -6px; }
+.app.full .device { font-size: 13px; }
+.app.full .controls { gap: 22px; margin: 6px 0; }
+.app.full .ctrl { width: 48px; height: 48px; }
+.app.full .ctrl.main { width: 66px; height: 66px; }
+.app.full .ctrl svg { width: 22px; height: 22px; }
+.app.full .ctrl.main svg { width: 28px; height: 28px; }
+.app.full .lyrics, .app.full .shelf { max-width: none; width: 100%; }
+.app.full .lyrics-body { max-height: 26vh; padding: 24px 6px; }
+.app.full .crates { grid-template-columns: repeat(4, minmax(0, 84px)); justify-content: space-between; }
+.app.full #disconnect, .app.full #auth-url { display: none; }
+.app.full .lyrics-body p { font-size: 16px; }
+.app.full .lyrics-body p.current { font-size: 22px; }
+.app.full .message, .app.full .wave-note { max-width: 420px; }
 .lyrics-body p.current .w {
   background: linear-gradient(90deg, var(--karaoke) calc(var(--p, 0%) - 3%), var(--karaoke-dim) calc(var(--p, 0%) + 3%));
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -330,6 +385,8 @@ document.head.append(style)
 const app = document.createElement('div')
 app.className = 'app'
 app.innerHTML = `
+  <div class="backdrop" id="backdrop"></div>
+  <button class="fs" id="fs" hidden title="Full screen (F)" aria-label="Full screen"></button>
   <div class="title" id="title"></div>
   <div class="artist" id="artist"></div>
   <div class="device-wrap" id="device-wrap" hidden>
@@ -469,6 +526,8 @@ const el = {
   devices: $('devices'),
   toMac: $<HTMLButtonElement>('to-mac'),
   stage: $('stage'),
+  backdrop: $('backdrop'),
+  fs: $<HTMLButtonElement>('fs'),
   arm: document.getElementById('arm') as unknown as SVGGElement,
   wave: $<HTMLCanvasElement>('wave'),
   waveNote: $('wave-note'),
@@ -912,6 +971,7 @@ async function showArt(url: string | null): Promise<void> {
   artUrl = url
   if (!url) {
     el.art.classList.remove('shown')
+    el.backdrop.style.backgroundImage = ''
     app.classList.remove('tinted')
     return
   }
@@ -919,6 +979,7 @@ async function showArt(url: string | null): Promise<void> {
     const { dataUrl } = await orca.plugin.request('art.get', { url })
     if (artUrl !== url) return
     el.art.style.backgroundImage = `url("${dataUrl}")`
+    el.backdrop.style.backgroundImage = `url("${dataUrl}")`
     el.art.classList.add('shown')
     tintFrom(dataUrl)
   } catch {
@@ -1299,6 +1360,52 @@ orca.settings.onDidChange(({ key }) => {
     }
   })
 })
+// Full screen, with the browser's own Fullscreen API: Esc leaves it, as everywhere.
+// In full screen everything but the turntable moves into one column beside it.
+const side = document.createElement('div')
+side.className = 'side'
+const sideParts = Array.from(app.children).filter(
+  (child) => !child.matches('.stage, .backdrop, .fs')
+) as HTMLElement[]
+const aboveStage = sideParts.filter((part) => part.compareDocumentPosition(el.stage) & Node.DOCUMENT_POSITION_FOLLOWING)
+const belowStage = sideParts.filter((part) => !aboveStage.includes(part))
+function layOut(full: boolean): void {
+  if (app.classList.contains('full') === full) return
+  app.classList.toggle('full', full)
+  if (full) {
+    side.append(...sideParts)
+    app.append(side)
+  } else {
+    // Back in their places: the title, artist and device line above the turntable, the rest below.
+    el.stage.before(...aboveStage)
+    el.stage.after(...belowStage)
+    side.remove()
+  }
+}
+function showFullScreen(): void {
+  const full = document.fullscreenElement === app
+  layOut(full)
+  el.fs.innerHTML = svg(full ? icons.collapse : icons.expand)
+  el.fs.title = full ? 'Exit full screen (Esc)' : 'Full screen (F)'
+  el.fs.setAttribute('aria-label', full ? 'Exit full screen' : 'Full screen')
+}
+function toggleFullScreen(): void {
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+  else void app.requestFullscreen().catch((error: unknown) => fail(error))
+}
+el.fs.hidden = !document.fullscreenEnabled
+showFullScreen()
+el.fs.addEventListener('click', toggleFullScreen)
+document.addEventListener('fullscreenchange', showFullScreen)
+document.addEventListener('keydown', (event) => {
+  const target = event.target as HTMLElement | null
+  if (event.key !== 'f' && event.key !== 'F') return
+  if (event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea')) return
+  if (!document.fullscreenEnabled) return
+  event.preventDefault()
+  toggleFullScreen()
+})
+
 document.addEventListener('visibilitychange', () => {
   schedule()
   if (document.visibilityState === 'visible') void refresh()
