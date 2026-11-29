@@ -244,6 +244,62 @@ html.light .app.tinted { --karaoke: hsl(var(--k-h) var(--k-s) 36%); }
 .lyrics-body .note { color: var(--orca-muted-foreground); font-size: 12px; }
 .lyrics-credit { margin-top: 2px; text-align: center; font-size: 10px; color: var(--orca-muted-foreground); opacity: .7; }
 .lyrics-credit[hidden] { display: none; }
+/* Recent artists: a shelf of small records, the artist's photo on each label. */
+.shelf { width: 100%; max-width: 320px; border-top: 1px solid var(--orca-border); padding-top: 10px; }
+.shelf[hidden] { display: none; }
+.shelf-head {
+  font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--orca-muted-foreground);
+}
+.crates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 10px; margin-top: 10px; }
+.crate {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 0;
+  border: 0; background: none; color: inherit; text-align: center;
+}
+.crate:disabled { opacity: 1; }
+.crate:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 3px; border-radius: 8px; }
+.mini { position: relative; width: 100%; aspect-ratio: 1; }
+.mini-disc {
+  position: absolute; inset: 0; border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 62%, rgba(255,255,255,.06) 62% 63.5%, transparent 63.5% 80%,
+      rgba(255,255,255,.06) 80% 81.5%, transparent 81.5% 96%, #1e1e20 97%),
+    repeating-radial-gradient(circle, #141416 0 .7px, #08080a .7px 1.6px);
+  box-shadow: 1px 3px 6px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.5);
+}
+.mini-label {
+  position: absolute; inset: 26%; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle, #f1e6cf, #d9c7a3) center / cover no-repeat;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.55);
+}
+.mini-label::after {
+  /* The spindle hole. */
+  content: ''; position: absolute; left: 50%; top: 50%; width: 14%; height: 14%; transform: translate(-50%, -50%);
+  border-radius: 50%; background: #0b0b0c; box-shadow: inset 0 1px 1px rgba(255,255,255,.25);
+}
+.mini-sheen {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from -50deg, transparent 0 3%, rgba(255,255,255,.16) 8%, transparent 14% 50%,
+    rgba(255,255,255,.1) 57%, transparent 63%);
+  -webkit-mask: radial-gradient(circle, transparent 0 24%, #000 25%);
+          mask: radial-gradient(circle, transparent 0 24%, #000 25%);
+}
+.crate:not(:disabled):hover .mini-disc, .crate.now .mini-disc { animation: spin 6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .crate .mini-disc { animation: none !important; } }
+.crate:not(:disabled):hover .mini { transform: translateY(-2px); }
+.mini { transition: transform .2s ease; }
+.crate.now .mini::after {
+  /* The artist playing now gets a ring in the karaoke color. */
+  content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--karaoke);
+}
+.crate-name {
+  width: 100%; font-size: 11px; line-height: 1.25; color: var(--orca-foreground);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.shelf .note { margin-top: 8px; text-align: center; font-size: 12px; color: var(--orca-muted-foreground); }
+.shelf .note:empty { display: none; }
+.shelf .btn { display: block; margin: 8px auto 0; }
+.shelf .btn[hidden] { display: none; }
 .message { color: var(--orca-muted-foreground); text-align: center; font-size: 12px; max-width: 280px; }
 .message:empty { display: none; }
 
@@ -380,6 +436,12 @@ app.innerHTML = `
     <div class="lyrics-body" id="lyrics-body"></div>
     <div class="lyrics-credit" id="lyrics-credit">Lyrics from LRCLIB</div>
   </section>
+  <section class="shelf" id="shelf" hidden>
+    <div class="shelf-head">Recent artists</div>
+    <div class="crates" id="crates"></div>
+    <div class="note" id="shelf-note"></div>
+    <button class="btn" id="shelf-reconnect" hidden>Reconnect Spotify</button>
+  </section>
   <div class="setup" id="needs-id" hidden>
     <strong>Connect your Spotify account</strong>
     <ol>
@@ -426,6 +488,10 @@ const el = {
   lyricsToggle: $<HTMLButtonElement>('lyrics-toggle'),
   lyricsBody: $('lyrics-body'),
   lyricsCredit: $('lyrics-credit'),
+  shelf: $('shelf'),
+  crates: $('crates'),
+  shelfNote: $('shelf-note'),
+  shelfReconnect: $<HTMLButtonElement>('shelf-reconnect'),
   lyricsSync: $('lyrics-sync'),
   lyricsOffset: $<HTMLButtonElement>('lyrics-offset'),
   disconnect: $<HTMLButtonElement>('disconnect')
@@ -581,6 +647,113 @@ function render(next: PlayerState): void {
   if (track) syncClock(track.id, next.progressMs, next.sampledAt, next.playing, false)
   renderLyrics()
   void keepWave()
+  renderShelf()
+}
+
+// The shelf of recent artists: loaded when the panel connects and again after each song change,
+// since Spotify adds a song to the history once it has played for a while.
+let shelfFor: string | null = null
+let shelfArtists: RecentArtist[] = []
+// While the login lacks the permission, look again now and then: the person may reconnect.
+let shelfRetryAt = Number.POSITIVE_INFINITY
+const artImages = new Map<string, Promise<string | null>>()
+
+function artImage(url: string): Promise<string | null> {
+  let image = artImages.get(url)
+  if (!image) {
+    image = orca.plugin.request('art.get', { url }).then(
+      ({ dataUrl }) => dataUrl,
+      () => null
+    )
+    artImages.set(url, image)
+  }
+  return image
+}
+
+function renderShelf(): void {
+  const connected = current?.connection === 'connected'
+  if (!connected) {
+    el.shelf.hidden = true
+    shelfFor = null
+    return
+  }
+  const key = current?.track?.id ?? ''
+  if (shelfFor !== key || Date.now() > shelfRetryAt) {
+    shelfFor = key
+    shelfRetryAt = Number.POSITIVE_INFINITY
+    void loadShelf()
+  } else markPlaying()
+}
+
+async function loadShelf(): Promise<void> {
+  let answer: { artists: RecentArtist[]; needsReconnect?: boolean }
+  try {
+    answer = await orca.plugin.request('artists.recent')
+  } catch {
+    // Keep what the shelf shows; the next song change tries again.
+    return
+  }
+  el.shelfReconnect.hidden = !answer.needsReconnect
+  if (answer.needsReconnect) shelfRetryAt = Date.now() + 10_000
+  el.shelfNote.textContent = answer.needsReconnect
+    ? 'Reconnect Spotify once to show the artists you played last.'
+    : answer.artists.length === 0
+      ? 'Artists you play show up here.'
+      : ''
+  el.shelf.hidden = false
+  if (answer.artists.map((artist) => artist.id).join() === shelfArtists.map((artist) => artist.id).join()) {
+    markPlaying()
+    return
+  }
+  shelfArtists = answer.artists
+  el.crates.replaceChildren(
+    ...answer.artists.map((artist) => {
+      const crate = document.createElement('button')
+      crate.className = 'crate'
+      crate.dataset.name = artist.name
+      crate.title = `Play ${artist.name}`
+      crate.setAttribute('aria-label', `Play ${artist.name}`)
+      crate.innerHTML =
+        '<span class="mini"><span class="mini-disc"><span class="mini-label"></span></span><span class="mini-sheen"></span></span><span class="crate-name"></span>'
+      const name = crate.querySelector('.crate-name')
+      if (name) name.textContent = artist.name
+      const label = crate.querySelector<HTMLElement>('.mini-label')
+      if (artist.imageUrl && label) {
+        void artImage(artist.imageUrl).then((dataUrl) => {
+          if (dataUrl) label.style.backgroundImage = `url("${dataUrl}")`
+        })
+      }
+      crate.addEventListener('click', () => void playArtist(artist))
+      return crate
+    })
+  )
+  markPlaying()
+}
+
+/** Rings the record of the artist playing now. */
+function markPlaying(): void {
+  const playing = current?.playing ? (current.track?.artists ?? '').split(', ')[0] : ''
+  for (const crate of Array.from(el.crates.querySelectorAll<HTMLButtonElement>('.crate'))) {
+    crate.classList.toggle('now', !!playing && crate.dataset.name === playing)
+    crate.disabled = busy
+  }
+}
+
+async function playArtist(artist: RecentArtist): Promise<void> {
+  if (busy || !current) return
+  busy = true
+  render(current)
+  el.message.textContent = `Playing ${artist.name}…`
+  try {
+    // Starting Spotify on this Mac, when nothing plays anywhere, can take a few seconds.
+    const next = await orca.plugin.request('artists.play', { uri: artist.uri }, { timeoutMs: 45_000 })
+    busy = false
+    render(next)
+  } catch (error) {
+    busy = false
+    fail(error)
+    if (current) render(current)
+  }
 }
 
 function renderLyrics(): void {
@@ -1023,6 +1196,7 @@ async function connect(clientId?: string): Promise<void> {
 }
 
 el.toMac.addEventListener('click', () => void moveToMac())
+el.shelfReconnect.addEventListener('click', () => void connect())
 el.device.addEventListener('click', () => void openDevices())
 document.addEventListener('click', (event) => {
   if (!el.deviceWrap.contains(event.target as Node)) closeDevices()

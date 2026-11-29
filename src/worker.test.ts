@@ -424,3 +424,45 @@ test('lists this Mac\'s sound outputs, and plays through the one chosen', async 
   assert.match(airplay.message ?? '', /Choose Living Room under Output in Sound settings/)
   await worker.deactivate()
 })
+
+test('artists.recent lists the last artists played, once each, with their photos', async () => {
+  const played = (id: string, name: string) => ({
+    track: { artists: [{ id, name, uri: `spotify:artist:${id}` }], album: { images: [{ url: `https://i.scdn.co/image/cover-${id}`, width: 300 }] } }
+  })
+  const calls = stubSpotify({
+    'GET /v1/me/player/recently-played': () =>
+      json({ items: [played('a', 'Sam Fender'), played('b', 'Noah Kahan'), played('a', 'Sam Fender'), played('c', 'M83')] }),
+    'GET /v1/artists/a': () => json({ images: [{ url: 'https://i.scdn.co/image/photo-a', width: 320 }] }),
+    'GET /v1/artists/b': () => json({ error: { status: 403, message: 'Forbidden' } }, 403),
+    'GET /v1/artists/c': () => json({ images: [] }),
+    'PUT /v1/me/player/play': () => new Response(null, { status: 204 }),
+    'GET /v1/me/player': () => json({ is_playing: true, device: { ...mac, is_active: true }, item: { id: 't', name: 'Song' } })
+  })
+  const host = mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn })
+  const worker = await mountWorker(main, { host })
+  const { artists } = await worker.request('artists.recent')
+  assert.deepEqual(
+    artists.map((artist) => [artist.name, artist.imageUrl]),
+    [
+      ['Sam Fender', 'https://i.scdn.co/image/photo-a'],
+      // No photo from Spotify: the cover of their song stays.
+      ['Noah Kahan', 'https://i.scdn.co/image/cover-b'],
+      ['M83', 'https://i.scdn.co/image/cover-c']
+    ]
+  )
+  await worker.request('artists.play', { uri: 'spotify:artist:b' })
+  const play = calls.find((call) => call.method === 'PUT' && call.url.endsWith('/me/player/play'))
+  assert.deepEqual(JSON.parse(play?.body ?? '{}'), { context_uri: 'spotify:artist:b' })
+  await assert.rejects(worker.request('artists.play', { uri: 'spotify:track:x' }))
+  await worker.deactivate()
+})
+
+test('artists.recent asks to reconnect when the login lacks the permission', async () => {
+  stubSpotify({
+    'GET /v1/me/player/recently-played': () => json({ error: { status: 403, message: 'Insufficient client scope' } }, 403)
+  })
+  const host = mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn })
+  const worker = await mountWorker(main, { host })
+  assert.deepEqual(await worker.request('artists.recent'), { artists: [], needsReconnect: true })
+  await worker.deactivate()
+})

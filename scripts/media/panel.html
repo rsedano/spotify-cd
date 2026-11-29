@@ -63,14 +63,36 @@ function music() {
     return Math.max(0, Math.min(100, Math.round(bass + body * (1 - i / 60) + hat)))
   })
 }
+// Made-up artists for the recent artists shelf, each with an abstract portrait.
+const recentArtists = ['The Midnight Static', 'Juno Vale', 'Coastline Club', 'Neon Saints', 'Ivy & The Echo', 'Marlow Reed', 'Paper Comets', 'Sundial']
+  .map((name, i) => ({ id: 'a' + i, name, uri: 'spotify:artist:a' + i, imageUrl: 'portrait:' + i }))
+function portrait(i) {
+  const c = document.createElement('canvas')
+  c.width = c.height = 200
+  const g = c.getContext('2d')
+  const hues = [280, 25, 200, 330, 150, 45, 0, 220]
+  const h = hues[i % hues.length]
+  const bg = g.createLinearGradient(0, 0, 200, 200)
+  bg.addColorStop(0, `hsl(${h} 60% 55%)`)
+  bg.addColorStop(1, `hsl(${(h + 40) % 360} 55% 25%)`)
+  g.fillStyle = bg
+  g.fillRect(0, 0, 200, 200)
+  g.fillStyle = `hsl(${h} 30% 12% / .85)`
+  g.beginPath(); g.arc(100, 86, 34, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.ellipse(100, 200, 70, 62, 0, Math.PI, 0); g.fill()
+  return c.toDataURL()
+}
 const handlers = {}
 window.orca = {
   plugin: {
-    request: async (name) =>
-      name === 'art.get' ? { dataUrl: makeCover(cover) }
+    request: async (name, input) => {
+      const url = input?.url ?? ''
+      return name === 'art.get' && !url.startsWith('portrait:') ? { dataUrl: makeCover(cover) }
       : name === 'lyrics.get' ? lyrics
       : name === 'audio.start' ? { state: 'running' }
       : name === 'player.position' ? null
+      : name === 'artists.recent' ? { artists: recentArtists }
+      : name === 'art.get' && url.startsWith('portrait:') ? { dataUrl: portrait(Number(url.slice(9))) }
       : name === 'output.list' ? [
           { id: 'ca:speakers', name: 'MacBook Pro Speakers', kind: 'builtin', active: true, connected: true },
           { id: 'ca:jbl', name: 'JBL Flip 6', kind: 'bluetooth', active: false, connected: true },
@@ -83,7 +105,8 @@ window.orca = {
           { id: 's', name: 'Living Room', type: 'Speaker', active: false, isThisMac: false },
           { id: 't', name: 'Bedroom TV', type: 'TV', active: false, isThisMac: false }
         ]
-      : state,
+      : state
+    },
     on: (event, handler) => {
       handlers[event] = handler
       if (event === 'audio.levels' && state.playing && state.device?.isThisMac) setInterval(() => handler({ b: music() }), 66)

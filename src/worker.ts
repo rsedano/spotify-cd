@@ -17,9 +17,11 @@ import {
   isClientId,
   isSpotifyImageUrl,
   mapPlayback,
+  pickImage,
   normalizeName,
   redirectUriFor,
   type SpotifyDevice,
+  type SpotifyImage,
   type SpotifyPlayback
 } from './spotify'
 import { AudioMeter, startHelper } from './audio'
@@ -34,6 +36,8 @@ const LOGIN_WINDOW_MS = 5 * 60_000
 const ART_LIMIT = 700_000
 const DEVICE_WAIT_MS = 15_000
 const OUTPUT_READ_MS = 2000
+const RECENT_ARTISTS = 8
+const RECENT_MS = 20_000
 /** The device id that stands for this Mac before Spotify is open there. */
 const THIS_MAC = 'this-mac'
 const SOUND_SETTINGS = 'x-apple.systempreferences:com.apple.Sound-Settings.extension'
@@ -592,6 +596,68 @@ export default function activate(orca: OrcaWorkerApi): void {
     return next
   }
 
+  // The last artists played, newest first, for the shelf at the bottom of the panel.
+  let recent: { at: number; answer: { artists: RecentArtist[]; needsReconnect?: boolean } } | null = null
+  async function recentArtists(): Promise<{ artists: RecentArtist[]; needsReconnect?: boolean }> {
+    if (recent && Date.now() - recent.at < RECENT_MS) return recent.answer
+    const response = await api('GET', '/me/player/recently-played?limit=50')
+    // Logins from before version 2.0 did not ask to read what was played.
+    if (response.status === 401 || response.status === 403) return { artists: [], needsReconnect: true }
+    if (!response.ok) throw fail('recent_failed', await apiError(response))
+    type Played = { track?: { artists?: { id?: string; name?: string; uri?: string }[]; album?: { images?: SpotifyImage[] } } }
+    const { items = [] } = (await response.json()) as { items?: Played[] }
+    const artists: RecentArtist[] = []
+    for (const { track } of items) {
+      const artist = track?.artists?.[0]
+      if (!artist?.id || !artist.name || artists.some((known) => known.id === artist.id)) continue
+      artists.push({
+        id: artist.id,
+        name: artist.name,
+        uri: artist.uri ?? `spotify:artist:${artist.id}`,
+        imageUrl: pickImage(track?.album?.images)
+      })
+      if (artists.length === RECENT_ARTISTS) break
+    }
+    // The artists' own photos when Spotify gives them; otherwise the cover stays.
+    const photos = await Promise.all(
+      artists.map((artist) =>
+        api('GET', `/artists/${encodeURIComponent(artist.id)}`)
+          .then((found) => (found.ok ? (found.json() as Promise<{ images?: SpotifyImage[] }>) : null))
+          .then((found) => pickImage(found?.images))
+          .catch(() => null)
+      )
+    )
+    photos.forEach((photo, index) => {
+      if (photo) artists[index].imageUrl = photo
+    })
+    recent = { at: Date.now(), answer: { artists } }
+    return recent.answer
+  }
+
+  /** Plays an artist on the device that is active, or on this Mac when none is. */
+  async function playArtist(uri: string): Promise<PlayerState> {
+    if (!/^spotify:artist:[A-Za-z0-9]+$/.test(uri)) throw fail('invalid_params', 'Unknown artist.')
+    let message: string | null = null
+    try {
+      let response = await api('PUT', '/me/player/play', { context_uri: uri })
+      if (response.status === 404) {
+        const device = await ensureMac()
+        response = await api('PUT', `/me/player/play?device_id=${encodeURIComponent(device.id ?? '')}`, { context_uri: uri })
+      }
+      if (!response.ok) message = await apiError(response)
+    } catch (error) {
+      message = (error as Error).message
+    }
+    // Spotify takes a moment to report the new song.
+    if (!message) await sleep(700)
+    const next = await state()
+    return message ? { ...next, message } : next
+  }
+
+  orca.panels.handle('artists.recent', () => recentArtists())
+
+  orca.panels.handle('artists.play', ({ uri }) => playArtist(String(uri ?? '')))
+
   orca.panels.handle('player.toMac', () => toMac())
 
   orca.panels.handle('player.devices', () => listDevices())
@@ -903,7 +969,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '1.9.1' },
+    info: { name: 'spotify-cd', version: '2.0.0' },
     log: (message) => orca.log(message)
   })
 

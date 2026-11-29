@@ -22,6 +22,7 @@
 - **The song on top.** The song name, the artist and the device it plays on sit above the turntable.
 - **Karaoke lyrics.** Lyrics under the turntable follow the singer: each word of the current line fills in as it is sung, in a color taken from the album art. **Hide lyrics** tucks them away, and the panel remembers your choice.
 - **Playback controls.** Previous, play/pause and next, right in the sidebar.
+- **Recent artists.** At the bottom, your last 8 artists sit in a crate of small vinyl records, 4 across and 2 rows, with each artist's photo on the label. Click one to play that artist. The one playing now gets a ring in the cover's color.
 - **Play it anywhere.** Click the device line above the turntable to pick where the music plays: this Mac, your phone, a speaker, a TV or any other Spotify Connect device. Under **Sound from this Mac**, play through your Mac's Bluetooth headphones and speakers (paired ones connect when you pick them), AirPlay speakers and TVs, a display or USB audio. Choosing this Mac opens Spotify there for you, and **Play on this Mac** does it in one click.
 - **Ask an agent.** Claude Code and the other agents Orca launches get Spotify tools: "play Midnight City by M83", "queue something by Daft Punk", "what's playing?".
 - **Status bar.** The current song shows in Orca's status bar. Click it to play or pause.
@@ -40,7 +41,11 @@
   </tr>
   <tr>
     <td><img src="assets/screenshot-mac.jpg" alt="A panel with its device menu open, listing this Mac, an iPhone, a speaker and a TV, and the same song playing on this Mac."></td>
+    <td><img src="assets/screenshot-artists.jpg" alt="A shelf of eight small vinyl records with artists' photos on their labels, under the turntable."></td>
+  </tr>
+  <tr>
     <td><img src="assets/screenshot-setup.jpg" alt="The setup card asking for a Spotify Client ID."></td>
+    <td></td>
   </tr>
 </table>
 
@@ -98,6 +103,7 @@ Play something in Spotify on any device. The panel shows the song and spins the 
 - **Play on this Mac** appears when the music plays on another device, such as your phone. It moves the sound to your Mac and starts the Spotify app there if it is closed.
 - **The device line** above the turntable opens the device menu. **Spotify devices** lists everything Spotify Connect can play on. **Sound from this Mac** lists the Mac's own outputs: the built-in speakers, connected and paired Bluetooth devices, AirPlay speakers and TVs on your network, displays and USB audio. Picking one plays Spotify on this Mac through it. A paired Bluetooth device is connected first. For AirPlay, macOS lets only its own controls switch, so the plugin opens Sound settings and you pick the speaker there once. **Pair a Bluetooth device…** opens Bluetooth settings for a new device.
 - **Play** with nothing playing anywhere starts on your Mac.
+- **Recent artists** sit under the lyrics: the last 8 artists you played, newest first, each on a small record. Click one to play that artist on the device that is playing, or on this Mac when nothing is. The list refreshes after each song, since Spotify adds a song to your history once it has played for a while.
 - **Lyrics** sit at the bottom. With time-synced lyrics, the line being sung stays in the middle and fills in word by word. Most lyrics are timed per line, so the plugin spreads each line over its words by length and finishes before long instrumental breaks; lyrics timed per word follow those times exactly. When only plain lyrics exist, they show as text you can scroll. **Hide lyrics** and **Show lyrics** switch them off and on.
 - **The music wave** moves while the music plays on this Mac. The first time, the plugin builds its audio helper, which takes a few seconds, and macOS may ask to allow Orca under Screen & System Audio Recording. Turn the wave off with the **Music wave** setting.
 - **Timing.** When the music plays on this Mac, the lyrics follow the Spotify app's own position, read every 1.5 seconds, so they stay with the singer. If a song's lyrics run early or late anyway, usually because they were timed to another recording, press **−** to show them earlier or **+** to show them later, a quarter second at a time. The panel remembers it for that song; click the value to reset it.
@@ -152,13 +158,14 @@ Change these in Orca's Settings, under the plugin.
 ## Privacy and security
 
 - **No client secret.** The login uses OAuth with PKCE, made for apps that cannot keep a secret.
+- **What you played.** For the recent artists, the plugin reads your last 50 played songs from Spotify and keeps only the artists' names and pictures, in memory. Nothing is stored or sent elsewhere.
 - **Tokens stay on your machine.** They live in the plugin's encrypted secrets in Orca. **Disconnect Spotify** deletes them.
 - **Spotify, and LRCLIB for lyrics.** The plugin talks to Spotify's accounts, Web API and image servers. While lyrics are shown, it also asks [LRCLIB](https://lrclib.net), a free and open lyrics database, for the song's lyrics, sending only its title, artist, album and length. Hide the lyrics and no request goes to LRCLIB.
 - **Listening, not recording.** For the music wave, a small helper listens to the Spotify app's sound only, through macOS ScreenCaptureKit. Each moment of sound becomes 32 loudness numbers, which the panel draws, and is then dropped. Nothing is saved or sent anywhere, and the helper runs only while the panel is open and music plays on this Mac. It is built on your Mac from source that ships with the plugin, in `src/audio-helper.ts`.
 - **Sound outputs.** To list and switch the Mac's sound outputs, a second small helper, built on your Mac from `src/output-helper.ts`, asks macOS for its audio outputs and paired Bluetooth devices, and looks for AirPlay receivers on your local network. It only changes the sound output when you pick one, and sends nothing anywhere.
 - **Reading the Spotify app.** On a Mac, while synced lyrics are shown and music plays there, the plugin asks the Spotify app for its position and current song with AppleScript. It never starts Spotify for this and reads nothing else.
 - **Local servers only.** The login callback (port 8888, only while you log in) and the agent tools (port 39417) listen on `127.0.0.1`. The tool server refuses requests from web pages.
-- **Narrow Spotify access.** It asks for reading and controlling playback, nothing about your library or profile.
+- **Narrow Spotify access.** It asks for reading and controlling playback and reading what you played lately, nothing about your library or profile.
 
 ## Troubleshooting
 
@@ -175,6 +182,7 @@ Change these in Orca's Settings, under the plugin.
 | The agent has no `spotify` tools | Open a new agent tab after approving the plugin, or run the `claude mcp add` command above. |
 | A Bluetooth device is missing | Only paired devices are listed. Pick **Pair a Bluetooth device…** in the device menu, pair it in Bluetooth settings, then open the menu again. If macOS asks whether Orca may use Bluetooth, allow it. |
 | AirPlay speakers are missing | They must be on and on the same network as the Mac. If macOS asks whether Orca may find devices on your local network, allow it. |
+| "Reconnect Spotify once to show the artists you played last" | Version 2.0 asks Spotify for one more permission, reading what you played lately. Press **Reconnect Spotify** under Recent artists and log in again. |
 | Anything else | `orca plugin logs rsedano.spotify-cd` shows what the plugin logged. |
 
 To remove the plugin, run `orca plugin uninstall rsedano.spotify-cd`. If you added the server to Claude Code, also run `claude mcp remove spotify`.

@@ -26,7 +26,7 @@ shot() { # shot <url query> <width> <height> <out.png> [scale] [extra flags]
 shot "scene.html?scene=hero&zoom=1.1111" 1600 1000 "$tmp/cover.png"
 ffmpeg -loglevel error -y -i "$tmp/cover.png" -vf scale=1600:1000:flags=lanczos -q:v 3 "$root/assets/cover.jpg"
 
-for scene in panel agent mac lyrics wave setup; do
+for scene in panel agent mac lyrics wave artists setup; do
   shot "scene.html?scene=$scene" 1440 900 "$tmp/$scene.png"
   ffmpeg -loglevel error -y -i "$tmp/$scene.png" -vf scale=1440:900:flags=lanczos -q:v 3 \
     "$root/assets/screenshot-$scene.jpg"

@@ -4,7 +4,8 @@ import { createHash, randomBytes } from 'node:crypto'
 export const SCOPES = [
   'user-read-playback-state',
   'user-read-currently-playing',
-  'user-modify-playback-state'
+  'user-modify-playback-state',
+  'user-read-recently-played'
 ]
 
 export const ACCOUNTS = 'https://accounts.spotify.com'
@@ -43,7 +44,7 @@ export function buildAuthorizeUrl(options: {
 
 export const isClientId = (value: string): boolean => /^[0-9a-f]{32}$/i.test(value)
 
-type SpotifyImage = { url?: unknown; width?: unknown }
+export type SpotifyImage = { url?: unknown; width?: unknown }
 type SpotifyItem = {
   id?: unknown
   duration_ms?: unknown

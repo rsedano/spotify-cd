@@ -42,6 +42,9 @@ declare global {
 
   type PlayerAction = 'play' | 'pause' | 'next' | 'previous'
 
+  /** An artist played lately. `imageUrl` is their photo, or the cover of their latest song played. */
+  type RecentArtist = { id: string; name: string; uri: string; imageUrl: string | null }
+
   /** A Spotify Connect device the music can move to. `this-mac` stands in for this Mac when
    *  Spotify is not open there yet; choosing it starts the Spotify app. */
   type DeviceChoice = { id: string; name: string; type: string; active: boolean; isThisMac: boolean }
@@ -84,6 +87,10 @@ declare module 'orca' {
     'player.devices': { output: DeviceChoice[] }
     /** Moves playback to a device from `player.devices` and answers the new state. */
     'player.transfer': { input: { deviceId: string }; output: PlayerState }
+    /** The last 8 artists played, newest first. `needsReconnect`: the login predates the permission. */
+    'artists.recent': { output: { artists: RecentArtist[]; needsReconnect?: boolean } }
+    /** Plays an artist from `artists.recent` on the active device, or on this Mac. */
+    'artists.play': { input: { uri: string }; output: PlayerState }
     /** This Mac's sound outputs: speakers, Bluetooth, AirPlay, HDMI and USB. */
     'output.list': { output: MacOutput[] }
     /** Plays Spotify on this Mac through one output. AirPlay opens Sound settings to finish. */
