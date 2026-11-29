@@ -32,6 +32,8 @@ const EXPIRES = 'accessExpiresAt'
 const LOGIN_WINDOW_MS = 5 * 60_000
 const ART_LIMIT = 700_000
 const DEVICE_WAIT_MS = 15_000
+/** The device id that stands for this Mac before Spotify is open there. */
+const THIS_MAC = 'this-mac'
 const WEB_PLAYER = 'https://open.spotify.com'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -290,6 +292,59 @@ export default function activate(orca: OrcaWorkerApi): void {
     return message ? { ...next, message } : next
   }
 
+  /** Every device Spotify can play on, this Mac first. When Spotify is not open on this Mac, a
+   *  stand-in for it is listed, which starts the Spotify app when chosen. */
+  async function listDevices(): Promise<DeviceChoice[]> {
+    const response = await api('GET', '/me/player/devices')
+    if (!response.ok) throw fail('devices_failed', await apiError(response))
+    const { devices = [] } = (await response.json()) as { devices?: SpotifyDevice[] }
+    const mac = findThisMac(devices, await names())
+    if (mac?.id) macId = mac.id
+    const choices: DeviceChoice[] = devices
+      .filter((device) => device.id && !device.is_restricted)
+      .map((device) => ({
+        id: device.id as string,
+        name: device.name || 'Unknown device',
+        type: device.type ?? '',
+        active: !!device.is_active,
+        isThisMac: device.id === mac?.id
+      }))
+    if (!choices.some((choice) => choice.isThisMac)) {
+      choices.push({ id: THIS_MAC, name: 'This Mac', type: 'Computer', active: false, isThisMac: true })
+    }
+    return choices.sort((a, b) => Number(b.isThisMac) - Number(a.isThisMac))
+  }
+
+  /** The device a person named: an exact name, else the only one containing the words. */
+  function pickDevice(devices: DeviceChoice[], wanted: string): DeviceChoice {
+    const name = normalizeName(wanted)
+    if (!name) throw fail('invalid_params', 'Say which device to play on.')
+    if (/^(this )?(mac|computer|laptop)$/.test(name)) {
+      const mac = devices.find((device) => device.isThisMac)
+      if (mac) return mac
+    }
+    const exact = devices.filter((device) => normalizeName(device.name) === name)
+    const partial = devices.filter((device) => normalizeName(device.name).includes(name))
+    const found = exact.length === 1 ? exact : partial
+    if (found.length === 1) return found[0]
+    const names = devices.map((device) => (device.isThisMac ? 'this Mac' : device.name)).join(', ')
+    throw fail(
+      'no_device',
+      found.length > 1 ? `More than one device matches "${wanted}": ${names}.` : `No device called "${wanted}". Devices: ${names}.`
+    )
+  }
+
+  /** Moves playback to one device and keeps it playing. */
+  async function transfer(deviceId: string): Promise<PlayerState> {
+    if (deviceId === THIS_MAC || (!!macId && deviceId === macId)) return toMac()
+    const response = await api('PUT', '/me/player', { device_ids: [deviceId], play: true })
+    const message = response.ok ? null : await apiError(response)
+    // Spotify takes a moment to report the new device.
+    if (!message) await sleep(700)
+    const next = await state()
+    return message ? { ...next, message } : next
+  }
+
   let lastStatus = ''
   /** Shows the song in Orca's status bar; pressing it plays or pauses. */
   function showStatus(next: PlayerState): void {
@@ -464,6 +519,10 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   orca.panels.handle('player.toMac', () => toMac())
+
+  orca.panels.handle('player.devices', () => listDevices())
+
+  orca.panels.handle('player.transfer', ({ deviceId }) => transfer(String(deviceId ?? '')))
 
   orca.panels.handle('art.get', async ({ url }) => {
     if (!isSpotifyImageUrl(url)) throw fail('invalid_url', 'Not a Spotify image.')
@@ -671,6 +730,41 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
     },
     {
+      name: 'spotify_devices',
+      description: 'List the devices Spotify can play on (this Mac, phones, speakers, TVs), and which one plays now.',
+      inputSchema: { type: 'object', properties: {} },
+      async run() {
+        await requireLogin()
+        const devices = await listDevices()
+        return devices
+          .map(
+            (device) =>
+              `- ${device.isThisMac ? `This Mac${device.id === THIS_MAC ? ' (Spotify opens when chosen)' : ` (${device.name})`}` : device.name}` +
+              `${device.type ? `, ${device.type}` : ''}${device.active ? ', playing now' : ''}`
+          )
+          .join('\n')
+      }
+    },
+    {
+      name: 'spotify_transfer',
+      description:
+        'Move what Spotify plays to another device, such as "iPhone", "Kitchen speaker" or "this Mac", and keep it playing. ' +
+        'spotify_devices lists the names.',
+      inputSchema: {
+        type: 'object',
+        properties: { device: { type: 'string', description: 'The device name, or part of it. "this Mac" means this computer.' } },
+        required: ['device']
+      },
+      async run(args) {
+        await requireLogin()
+        const device = pickDevice(await listDevices(), String(args.device ?? ''))
+        const next = await transfer(device.id)
+        orca.panels.post('player.changed', next)
+        if (next.message) throw fail('transfer_failed', next.message)
+        return `Moved Spotify to ${device.isThisMac ? 'this Mac' : device.name}.`
+      }
+    },
+    {
       name: 'spotify_now_playing',
       description: 'Say what Spotify is playing now and on which device.',
       inputSchema: { type: 'object', properties: {} },
@@ -686,7 +780,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '1.7.0' },
+    info: { name: 'spotify-cd', version: '1.8.0' },
     log: (message) => orca.log(message)
   })
 

@@ -239,7 +239,7 @@ test('agents can list the Spotify tools; browsers are refused', async () => {
   const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
   assert.deepEqual(
     list.body.result.tools.map((tool: { name: string }) => tool.name),
-    ['spotify_play', 'spotify_queue', 'spotify_search', 'spotify_control', 'spotify_now_playing']
+    ['spotify_play', 'spotify_queue', 'spotify_search', 'spotify_control', 'spotify_devices', 'spotify_transfer', 'spotify_now_playing']
   )
   const browser = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, { Origin: 'https://evil.example' })
   assert.equal(browser.status, 403)
@@ -343,5 +343,39 @@ test('audio.start answers the music wave status', async () => {
   const status = await worker.request('audio.start')
   assert.equal(status.state, 'unavailable')
   assert.equal(status.reason, 'unsupported')
+  await worker.deactivate()
+})
+
+test('lists the devices with this Mac first and moves playback to the one chosen', async () => {
+  const speaker = { id: 's', name: 'Kitchen', type: 'Speaker', is_active: false }
+  let active = phone
+  const calls = stubSpotify({
+    'GET /v1/me/player/devices': () => json({ devices: [phone, speaker, mac] }),
+    'GET /v1/me/player': () => json({ is_playing: true, device: active, item: { id: 't', name: 'Song' } }),
+    'PUT /v1/me/player': () => {
+      active = speaker
+      return new Response(null, { status: 204 })
+    }
+  })
+  const host = mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn })
+  const worker = await mountWorker(main, { host })
+  const devices = await worker.request('player.devices')
+  assert.deepEqual(
+    devices.map((device) => [device.id, device.isThisMac, device.active]),
+    [['m', true, false], ['p', false, true], ['s', false, false]]
+  )
+  const after = await worker.request('player.transfer', { deviceId: 's' })
+  const transfer = calls.find((call) => call.method === 'PUT' && call.url.endsWith('/me/player'))
+  assert.deepEqual(JSON.parse(transfer?.body ?? '{}'), { device_ids: ['s'], play: true })
+  assert.equal(after.device?.name, 'Kitchen')
+  await worker.deactivate()
+})
+
+test('offers this Mac even when Spotify is not open on it', async () => {
+  stubSpotify({ 'GET /v1/me/player/devices': () => json({ devices: [phone] }) })
+  const host = mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn })
+  const worker = await mountWorker(main, { host })
+  const devices = await worker.request('player.devices')
+  assert.deepEqual(devices[0], { id: 'this-mac', name: 'This Mac', type: 'Computer', active: false, isThisMac: true })
   await worker.deactivate()
 })

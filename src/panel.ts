@@ -13,6 +13,11 @@ const icons = {
   play: '<path d="M8 5v14l11-7z"/>',
   pause: '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>',
   speaker: '<path d="M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2zM18.5 6a8.5 8.5 0 0 1 0 12l-1.4-1.4a6.5 6.5 0 0 0 0-9.2z"/>',
+  phone: '<path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 3v13h8V5zm3 14.5a1 1 0 1 0 2 0 1 1 0 0 0-2 0z"/>',
+  tv: '<path d="M3 5h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v1.5h3V21H7v-1.5h3V18H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2v9h16V7z"/>',
+  box: '<path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm0 2.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/>',
+  check: '<path d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/>',
+  chevron: '<path d="M7 10l5 5 5-5z"/>',
   laptop: '<path d="M5 5h14a1 1 0 0 1 1 1v9H4V6a1 1 0 0 1 1-1zm1 2v6h12V7zM2 17h20v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>'
 }
 const svg = (path: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`
@@ -124,7 +129,7 @@ body {
   border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #9aa0a6 60%, #4b5056);
   box-shadow: 1px 1.5px 2px rgba(0,0,0,.6);
 }
-/* The deck: the tonearm, its base, the buttons and the stylus light are drawn in one SVG. */
+/* The deck: the tonearm, its base and the stylus light are drawn in one SVG. */
 .deck { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .deck .arm {
   transform-box: view-box; transform-origin: 86px 14px; transform: rotate(var(--arm, -6deg));
@@ -133,8 +138,6 @@ body {
 }
 /* Lowered onto the record, the arm sits closer to its shadow. */
 .playing .deck .arm { filter: drop-shadow(1.4px 2px 1px rgba(0,0,0,.6)); }
-.deck .led { fill: #3a1410; transition: fill .3s ease; }
-.playing .deck .led { fill: #ff4a2e; filter: drop-shadow(0 0 1.2px #ff4a2e); }
 
 .controls { display: flex; align-items: center; gap: 14px; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -150,14 +153,43 @@ button:disabled { cursor: default; opacity: .45; }
 .ctrl:not(:disabled):hover { filter: brightness(1.1); }
 .ctrl:focus-visible, .btn:focus-visible, input:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; }
 
+/* Where the music plays: a button that opens the list of Spotify devices. */
+.device-wrap { position: relative; display: flex; justify-content: center; max-width: 100%; margin-top: -8px; }
+.device-wrap[hidden] { display: none; }
 .device {
-  display: flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%;
-  margin-top: -8px; font-size: 11px; color: var(--orca-muted-foreground);
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 6px 2px 8px;
+  border: 1px solid transparent; border-radius: 999px; background: none;
+  font-size: 11px; color: var(--orca-muted-foreground);
 }
-.device:empty { display: none; }
+.device:not(:disabled):hover, .device[aria-expanded="true"] { border-color: var(--orca-border); color: var(--orca-foreground); }
 .device svg { width: 13px; height: 13px; flex: none; fill: currentColor; }
+.device .chevron { width: 14px; height: 14px; margin-left: -2px; }
 .device span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .device.here { color: var(--orca-foreground); }
+.devices {
+  position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 10;
+  width: max-content; min-width: 220px; max-width: min(300px, calc(100vw - 32px)); padding: 4px;
+  border: 1px solid var(--orca-border); border-radius: var(--orca-radius, 8px);
+  background: var(--orca-popover, var(--orca-card)); color: var(--orca-popover-foreground, var(--orca-card-foreground));
+  box-shadow: 0 10px 28px rgba(0,0,0,.35);
+}
+.devices[hidden] { display: none; }
+.devices .head { padding: 6px 8px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--orca-muted-foreground); }
+.devices .note { padding: 6px 8px 8px; font-size: 12px; color: var(--orca-muted-foreground); }
+.devices button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 6px;
+  background: none; text-align: left;
+}
+.devices button:hover, .devices button:focus-visible { background: var(--orca-accent, var(--orca-secondary)); outline: none; }
+.devices button > svg { width: 18px; height: 18px; flex: none; fill: currentColor; opacity: .8; }
+.devices .name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.devices .name b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.devices .name small { font-size: 11px; color: var(--orca-muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.devices .on { color: #1ed760; }
+.devices .on .name small { color: #1ed760; }
+.devices .tick { width: 16px; height: 16px; flex: none; fill: #1ed760; }
+html.light .devices .on, html.light .devices .on .name small { color: #12813a; }
+html.light .devices .tick { fill: #12813a; }
 .btn.to-mac { display: inline-flex; align-items: center; gap: 6px; }
 .btn.to-mac svg { width: 15px; height: 15px; fill: currentColor; }
 .btn.to-mac[hidden] { display: none; }
@@ -239,7 +271,10 @@ app.className = 'app'
 app.innerHTML = `
   <div class="title" id="title"></div>
   <div class="artist" id="artist"></div>
-  <div class="device" id="device"></div>
+  <div class="device-wrap" id="device-wrap" hidden>
+    <button class="device" id="device" aria-haspopup="menu" aria-expanded="false"></button>
+    <div class="devices" id="devices" role="menu" aria-label="Play on" hidden></div>
+  </div>
   <div class="stage" id="stage" role="img">
     <canvas class="wave" id="wave" aria-hidden="true"></canvas>
     <div class="platter"></div>
@@ -276,17 +311,6 @@ app.innerHTML = `
       <circle cx="7.5" cy="7.5" r="3.4" fill="#141416"/>
       <circle cx="7.5" cy="7.5" r="2.5" fill="url(#chrome)"/>
       <circle cx="7.5" cy="7.5" r="1" fill="#2c2e32"/>
-      <!-- Start/stop and the speed buttons. -->
-      <rect x="4.5" y="86" width="13" height="8" rx="1.2" fill="#141416"/>
-      <rect x="5.2" y="86.6" width="11.6" height="6.8" rx=".9" fill="url(#metal)"/>
-      <text x="11" y="90.75" text-anchor="middle" font-size="1.7" font-weight="700" letter-spacing=".05" fill="#33363b" font-family="system-ui, sans-serif">START·STOP</text>
-      <rect x="20" y="88.5" width="6" height="4.6" rx=".8" fill="#141416"/>
-      <rect x="20.5" y="89" width="5" height="3.6" rx=".6" fill="url(#metal)"/>
-      <text x="23" y="91.7" text-anchor="middle" font-size="2" font-weight="700" fill="#33363b" font-family="system-ui, sans-serif">33</text>
-      <rect x="27.5" y="88.5" width="6" height="4.6" rx=".8" fill="#141416"/>
-      <rect x="28" y="89" width="5" height="3.6" rx=".6" fill="url(#metal)"/>
-      <text x="30.5" y="91.7" text-anchor="middle" font-size="2" font-weight="700" fill="#33363b" font-family="system-ui, sans-serif">45</text>
-      <circle class="led" cx="23" cy="86.6" r=".8"/>
       <!-- The tonearm base, the anti-skate dial, the cue lever and the arm rest. -->
       <circle cx="86" cy="14" r="9" fill="rgba(0,0,0,.35)" transform="translate(1.2 1.6)"/>
       <circle cx="86" cy="14" r="9" fill="url(#base)"/>
@@ -373,7 +397,9 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const el = {
   title: $('title'),
   artist: $('artist'),
-  device: $('device'),
+  device: $<HTMLButtonElement>('device'),
+  deviceWrap: $('device-wrap'),
+  devices: $('devices'),
   toMac: $<HTMLButtonElement>('to-mac'),
   stage: $('stage'),
   arm: document.getElementById('arm') as unknown as SVGGElement,
@@ -514,12 +540,13 @@ function render(next: PlayerState): void {
   for (const button of [el.previous, el.toggle, el.next]) button.disabled = !connected || busy
 
   const device = connected ? next.device : null
+  el.deviceWrap.hidden = !connected
   el.device.classList.toggle('here', !!device?.isThisMac)
-  el.device.innerHTML = device
-    ? `${svg(icons.speaker)}<span></span>`
-    : ''
+  el.device.disabled = busy
+  el.device.innerHTML = `${svg(device ? deviceIcon(device.type) : icons.speaker)}<span></span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">${icons.chevron}</svg>`
   const label = el.device.querySelector('span')
-  if (label && device) label.textContent = device.isThisMac ? 'Playing on this Mac' : `Playing on ${device.name}`
+  if (label) label.textContent = !device ? 'Choose where to play' : device.isThisMac ? 'Playing on this Mac' : `Playing on ${device.name}`
+  el.device.setAttribute('aria-label', `${label?.textContent ?? ''}. Change device`)
   el.toMac.hidden = !connected || !!device?.isThisMac
   el.toMac.disabled = busy
 
@@ -774,6 +801,84 @@ async function control(action: PlayerAction): Promise<void> {
   }
 }
 
+function deviceIcon(type: string): string {
+  const kind = type.toLowerCase()
+  if (kind === 'computer') return icons.laptop
+  if (kind === 'smartphone' || kind === 'tablet') return icons.phone
+  if (kind === 'tv' || kind === 'castvideo' || kind === 'stb' || kind === 'gameconsole') return icons.tv
+  if (kind === 'speaker' || kind === 'castaudio' || kind === 'avr' || kind === 'audiodongle') return icons.box
+  return icons.speaker
+}
+
+// The device menu: opens from the "Playing on …" line and lists Spotify's devices.
+function closeDevices(focus = false): void {
+  if (el.devices.hidden) return
+  el.devices.hidden = true
+  el.device.setAttribute('aria-expanded', 'false')
+  if (focus) el.device.focus()
+}
+
+async function openDevices(): Promise<void> {
+  if (!el.devices.hidden) return closeDevices()
+  el.devices.hidden = false
+  el.device.setAttribute('aria-expanded', 'true')
+  el.devices.innerHTML = '<div class="head">Play on</div><div class="note">Looking for devices…</div>'
+  let devices: DeviceChoice[]
+  try {
+    devices = await orca.plugin.request('player.devices')
+  } catch (error) {
+    const note = el.devices.querySelector('.note')
+    if (note) note.textContent = error instanceof Error ? error.message : 'Could not list the devices.'
+    return
+  }
+  if (el.devices.hidden) return
+  el.devices.innerHTML = '<div class="head">Play on</div>'
+  for (const device of devices) {
+    const playingHere = device.active || (!!current?.device?.isThisMac && device.isThisMac)
+    const item = document.createElement('button')
+    item.setAttribute('role', 'menuitemradio')
+    item.setAttribute('aria-checked', String(playingHere))
+    item.className = playingHere ? 'on' : ''
+    item.innerHTML = `${svg(deviceIcon(device.type))}<span class="name"><b></b><small></small></span>${playingHere ? `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true">${icons.check}</svg>` : ''}`
+    const [name, detail] = [item.querySelector('b'), item.querySelector('small')]
+    if (name) name.textContent = device.isThisMac ? 'This Mac' : device.name
+    if (detail) {
+      detail.textContent = playingHere
+        ? 'Playing now'
+        : device.isThisMac
+          ? device.id === 'this-mac' ? 'Opens Spotify' : device.name
+          : device.type || 'Spotify Connect'
+    }
+    item.addEventListener('click', () => void chooseDevice(device, playingHere))
+    el.devices.append(item)
+  }
+  if (devices.length < 2) {
+    const note = document.createElement('div')
+    note.className = 'note'
+    note.textContent = 'Open Spotify on a phone, speaker or another computer to see it here.'
+    el.devices.append(note)
+  }
+  el.devices.querySelector<HTMLButtonElement>('button[aria-checked="false"], button')?.focus()
+}
+
+async function chooseDevice(device: DeviceChoice, already: boolean): Promise<void> {
+  closeDevices(true)
+  if (already || busy || !current) return
+  busy = true
+  render(current)
+  el.message.textContent = `Moving Spotify to ${device.isThisMac ? 'this Mac' : device.name}…`
+  try {
+    // Starting the Spotify app on this Mac can take a few seconds.
+    const next = await orca.plugin.request('player.transfer', { deviceId: device.id }, { timeoutMs: 45_000 })
+    busy = false
+    render(next)
+  } catch (error) {
+    busy = false
+    fail(error)
+    if (current) render(current)
+  }
+}
+
 async function moveToMac(): Promise<void> {
   if (busy || !current) return
   busy = true
@@ -809,6 +914,20 @@ async function connect(clientId?: string): Promise<void> {
 }
 
 el.toMac.addEventListener('click', () => void moveToMac())
+el.device.addEventListener('click', () => void openDevices())
+document.addEventListener('click', (event) => {
+  if (!el.deviceWrap.contains(event.target as Node)) closeDevices()
+})
+el.devices.addEventListener('keydown', (event) => {
+  const items = Array.from(el.devices.querySelectorAll<HTMLButtonElement>('button'))
+  const at = items.indexOf(document.activeElement as HTMLButtonElement)
+  if (event.key === 'Escape') closeDevices(true)
+  else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    const step = event.key === 'ArrowDown' ? 1 : -1
+    items[(at + step + items.length) % items.length]?.focus()
+  }
+})
 el.lyricsToggle.addEventListener('click', () => void setShowLyrics(!showLyrics))
 $('lyrics-earlier').addEventListener('click', () => void nudge(-OFFSET_STEP))
 $('lyrics-later').addEventListener('click', () => void nudge(OFFSET_STEP))

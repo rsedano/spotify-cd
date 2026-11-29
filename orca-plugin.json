@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "spotify-cd",
   "name": "Turntable for Spotify",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Your Spotify music as a vinyl record on a turntable in Orca's sidebar, with a wave that moves to the bass and drums in the cover's colors, karaoke lyrics and playback controls. Ask any agent to play a song, and the sound comes out of your Mac.",
   "author": {
     "name": "rsedano",
@@ -39,8 +39,8 @@
     },
     {
       "path": "assets/screenshot-mac.jpg",
-      "alt": "Two panels: one playing on an iPhone with a Play on this Mac button, and one playing on this Mac.",
-      "caption": "Move the sound from your phone to your Mac in one click."
+      "alt": "Two panels: one with its device menu open, listing this Mac, an iPhone, a speaker and a TV, and one playing on this Mac.",
+      "caption": "Pick where the music plays: this Mac, your phone, a speaker or a TV."
     },
     {
       "path": "assets/screenshot-setup.jpg",

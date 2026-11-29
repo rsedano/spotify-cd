@@ -22,7 +22,7 @@
 - **The song on top.** The song name, the artist and the device it plays on sit above the turntable.
 - **Karaoke lyrics.** Lyrics under the turntable follow the singer: each word of the current line fills in as it is sung, in a color taken from the album art. **Hide lyrics** tucks them away, and the panel remembers your choice.
 - **Playback controls.** Previous, play/pause and next, right in the sidebar.
-- **Sound on your Mac.** Started a song on your phone? One click moves it to your Mac, and the plugin opens Spotify there for you.
+- **Play it anywhere.** Click the device line above the turntable to pick where the music plays: this Mac, your phone, a speaker, a TV or any other Spotify Connect device. Choosing this Mac opens Spotify there for you, and **Play on this Mac** does it in one click.
 - **Ask an agent.** Claude Code and the other agents Orca launches get Spotify tools: "play Midnight City by M83", "queue something by Daft Punk", "what's playing?".
 - **Status bar.** The current song shows in Orca's status bar. Click it to play or pause.
 - **Follows your theme.** Light and dark, with Orca's own colors.
@@ -39,7 +39,7 @@
     <td><img src="assets/screenshot-agent.jpg" alt="An agent prompt playing a song through the spotify_play tool, and the panel showing it."></td>
   </tr>
   <tr>
-    <td><img src="assets/screenshot-mac.jpg" alt="A panel playing on an iPhone with a Play on this Mac button, and the same song playing on this Mac."></td>
+    <td><img src="assets/screenshot-mac.jpg" alt="A panel with its device menu open, listing this Mac, an iPhone, a speaker and a TV, and the same song playing on this Mac."></td>
     <td><img src="assets/screenshot-setup.jpg" alt="The setup card asking for a Spotify Client ID."></td>
   </tr>
 </table>
@@ -115,6 +115,7 @@ next song
 pause
 what's playing?
 move the music to my Mac
+play this on the living room speaker
 ```
 
 | Tool | What it does |
@@ -123,6 +124,8 @@ move the music to my Mac
 | `spotify_queue` | Adds a song to play after the current one. |
 | `spotify_search` | Lists matches with their `spotify:` URIs, to pick one. |
 | `spotify_control` | `play`, `pause`, `next`, `previous`, or `to_mac`. |
+| `spotify_devices` | Lists the devices Spotify can play on and which one plays now. |
+| `spotify_transfer` | Moves the music to a device by name, such as `iPhone`, `Living Room` or `this Mac`. |
 | `spotify_now_playing` | Says what plays and on which device. |
 
 If an agent does not list the `spotify` tools, register the server with Claude Code once and open a new tab:

@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- The real panel (build/panel.js, compiled from src/panel.ts) over a stand-in Orca host.
      Query: state=playing|iphone|idle|setup|disconnected, theme=dark|light, cover=neon|paper|tide,
-     angle=<degrees> freezes the disc at that angle, lyrics=off hides the lyrics,
+     angle=<degrees> freezes the disc at that angle, lyrics=off hides the lyrics, menu=open opens the device menu,
      at=<ms> is the song position, beat=<ms> shifts the simulated music, wave=off hides the wave. -->
 <html class="dark">
 <head>
@@ -69,6 +69,12 @@ window.orca = {
       : name === 'lyrics.get' ? lyrics
       : name === 'audio.start' ? { state: 'running' }
       : name === 'player.position' ? null
+      : name === 'player.devices' ? [
+          { id: 'm', name: 'Alex’s MacBook Pro', type: 'Computer', active: !!state.device?.isThisMac, isThisMac: true },
+          { id: 'p', name: 'iPhone', type: 'Smartphone', active: state.device?.name === 'iPhone', isThisMac: false },
+          { id: 's', name: 'Living Room', type: 'Speaker', active: false, isThisMac: false },
+          { id: 't', name: 'Bedroom TV', type: 'TV', active: false, isThisMac: false }
+        ]
       : state,
     on: (event, handler) => {
       handlers[event] = handler
@@ -87,6 +93,10 @@ window.orca = {
 }
 </script>
 <script type="module" src="build/panel.js"></script>
+<script>
+// menu=open shows the device menu, as if the device line had been clicked.
+if (q.get('menu') === 'open') setTimeout(() => document.getElementById('device')?.click(), 300)
+</script>
 </head>
 <body></body>
 </html>

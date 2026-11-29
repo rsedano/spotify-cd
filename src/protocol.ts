@@ -36,6 +36,10 @@ declare global {
 
   type PlayerAction = 'play' | 'pause' | 'next' | 'previous'
 
+  /** A Spotify Connect device the music can move to. `this-mac` stands in for this Mac when
+   *  Spotify is not open there yet; choosing it starts the Spotify app. */
+  type DeviceChoice = { id: string; name: string; type: string; active: boolean; isThisMac: boolean }
+
   type AudioWaveStatus = {
     state: 'off' | 'starting' | 'running' | 'unavailable'
     reason?: string
@@ -60,6 +64,10 @@ declare module 'orca' {
     'player.control': { input: { action: PlayerAction }; output: PlayerState }
     /** Moves playback to this Mac, starting the Spotify app first when it is installed. */
     'player.toMac': { output: PlayerState }
+    /** The devices Spotify can play on, this Mac first. */
+    'player.devices': { output: DeviceChoice[] }
+    /** Moves playback to a device from `player.devices` and answers the new state. */
+    'player.transfer': { input: { deviceId: string }; output: PlayerState }
     /** An album image as a data: URL, since panels cannot load from the network. */
     'art.get': { input: { url: string }; output: { dataUrl: string } }
     /** The exact position from the Spotify app on this Mac; null when it cannot be read. */
