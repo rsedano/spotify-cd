@@ -466,3 +466,27 @@ test('artists.recent asks to reconnect when the login lacks the permission', asy
   assert.deepEqual(await worker.request('artists.recent'), { artists: [], needsReconnect: true })
   await worker.deactivate()
 })
+
+test('artists.recent starts with the artist playing now, before Spotify lists the song', async () => {
+  stubSpotify({
+    'GET /v1/me/player': () =>
+      json({
+        is_playing: true,
+        device: { ...mac, is_active: true },
+        item: { id: 't', name: 'New Song', artists: [{ id: 'z', name: 'New Artist' }], album: { images: [] } }
+      }),
+    'GET /v1/me/player/recently-played': () =>
+      json({ items: [{ track: { artists: [{ id: 'a', name: 'Sam Fender' }] } }, { track: { artists: [{ id: 'z', name: 'New Artist' }] } }] }),
+    'GET /v1/artists/z': () => json({ images: [{ url: 'https://i.scdn.co/image/photo-z', width: 300 }] }),
+    'GET /v1/artists/a': () => json({ images: [] })
+  })
+  const host = mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn })
+  const worker = await mountWorker(main, { host })
+  await worker.request('player.state')
+  const { artists } = await worker.request('artists.recent')
+  assert.deepEqual(
+    artists.map((artist) => [artist.name, artist.imageUrl]),
+    [['New Artist', 'https://i.scdn.co/image/photo-z'], ['Sam Fender', null]]
+  )
+  await worker.deactivate()
+})

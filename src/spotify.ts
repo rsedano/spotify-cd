@@ -50,7 +50,7 @@ type SpotifyItem = {
   duration_ms?: unknown
   name?: unknown
   type?: unknown
-  artists?: { name?: unknown }[]
+  artists?: { name?: unknown; id?: unknown }[]
   album?: { name?: unknown; images?: SpotifyImage[] }
   show?: { name?: unknown; publisher?: unknown; images?: SpotifyImage[] }
   images?: SpotifyImage[]
@@ -90,6 +90,10 @@ export function mapPlayback(playback: SpotifyPlayback | null): {
     album: episode ? text(item.show?.name) : text(item.album?.name),
     durationMs: typeof item.duration_ms === 'number' ? item.duration_ms : 0,
     episode,
+    mainArtist:
+      !episode && text(item.artists?.[0]?.id) && text(item.artists?.[0]?.name)
+        ? { id: text(item.artists?.[0]?.id), name: text(item.artists?.[0]?.name) }
+        : null,
     artUrl: episode
       ? pickImage(item.images) ?? pickImage(item.show?.images)
       : pickImage(item.album?.images)

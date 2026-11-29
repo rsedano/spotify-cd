@@ -652,7 +652,7 @@ function render(next: PlayerState): void {
 // since Spotify adds a song to the history once it has played for a while.
 let shelfFor: string | null = null
 let shelfArtists: RecentArtist[] = []
-// While the login lacks the permission, look again now and then: the person may reconnect.
+// When to look again: the history grows as songs play, and the person may reconnect.
 let shelfRetryAt = Number.POSITIVE_INFINITY
 const artImages = new Map<string, Promise<string | null>>()
 
@@ -688,11 +688,13 @@ async function loadShelf(): Promise<void> {
   try {
     answer = await orca.plugin.request('artists.recent')
   } catch {
-    // Keep what the shelf shows; the next song change tries again.
+    // Keep what the shelf shows and try again in a while.
+    shelfRetryAt = Date.now() + 30_000
     return
   }
   el.shelfReconnect.hidden = !answer.needsReconnect
-  if (answer.needsReconnect) shelfRetryAt = Date.now() + 10_000
+  // Spotify adds a song to the history a while after it plays, so look again now and then.
+  shelfRetryAt = Date.now() + (answer.needsReconnect ? 10_000 : 30_000)
   el.shelfNote.textContent = answer.needsReconnect
     ? 'Reconnect Spotify once to show the artists you played last.'
     : answer.artists.length === 0

@@ -40,7 +40,7 @@ test('maps a playing track, picking the image nearest 300 px', () => {
       id: 't1',
       name: 'Song',
       type: 'track',
-      artists: [{ name: 'A' }, { name: 'B' }],
+      artists: [{ name: 'A', id: 'a1' }, { name: 'B', id: 'b1' }],
       album: {
         name: 'Album',
         images: [
@@ -60,7 +60,8 @@ test('maps a playing track, picking the image nearest 300 px', () => {
       album: 'Album',
       artUrl: 'https://i.scdn.co/image/300',
       durationMs: 0,
-      episode: false
+      episode: false,
+      mainArtist: { id: 'a1', name: 'A' }
     },
     progressMs: 0
   })

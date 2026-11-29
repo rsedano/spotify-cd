@@ -37,7 +37,7 @@ const ART_LIMIT = 700_000
 const DEVICE_WAIT_MS = 15_000
 const OUTPUT_READ_MS = 2000
 const RECENT_ARTISTS = 8
-const RECENT_MS = 20_000
+const RECENT_MS = 15_000
 /** The device id that stands for this Mac before Spotify is open there. */
 const THIS_MAC = 'this-mac'
 const SOUND_SETTINGS = 'x-apple.systempreferences:com.apple.Sound-Settings.extension'
@@ -438,8 +438,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     orca.host.call('statusBar.update', { id: STATUS_ID, text, tooltip, icon }).catch(() => {})
   }
 
+  // The song read last, so the recent artists can start with the one playing now.
+  let lastTrack: SpotifyTrack | null = null
   async function state(): Promise<PlayerState> {
     const next = await readState()
+    if (next.connection === 'connected' && !next.message) lastTrack = next.track
     showStatus(next)
     return next
   }
@@ -596,9 +599,43 @@ export default function activate(orca: OrcaWorkerApi): void {
     return next
   }
 
-  // The last artists played, newest first, for the shelf at the bottom of the panel.
-  let recent: { at: number; answer: { artists: RecentArtist[]; needsReconnect?: boolean } } | null = null
+  /** The last artists played, newest first, for the shelf at the bottom of the panel: the artist
+   *  playing now, then Spotify's history, which only lists songs once they have played. */
   async function recentArtists(): Promise<{ artists: RecentArtist[]; needsReconnect?: boolean }> {
+    const history = await playedArtists()
+    if (history.needsReconnect) return history
+    const main = lastTrack?.mainArtist
+    const now: RecentArtist | null =
+      main && lastTrack
+        ? { id: main.id, name: main.name, uri: `spotify:artist:${main.id}`, imageUrl: lastTrack.artUrl }
+        : null
+    const artists = (now ? [now, ...history.artists.filter((artist) => artist.id !== now.id)] : history.artists)
+      .slice(0, RECENT_ARTISTS)
+      .map((artist) => ({ ...artist }))
+    // The artists' own photos when Spotify gives them; otherwise the cover stays.
+    const photos = await Promise.all(artists.map((artist) => artistPhoto(artist.id)))
+    photos.forEach((photo, index) => {
+      if (photo) artists[index].imageUrl = photo
+    })
+    return { artists }
+  }
+
+  const photos = new Map<string, Promise<string | null>>()
+  function artistPhoto(id: string): Promise<string | null> {
+    let photo = photos.get(id)
+    if (!photo) {
+      photo = api('GET', `/artists/${encodeURIComponent(id)}`)
+        .then((found) => (found.ok ? (found.json() as Promise<{ images?: SpotifyImage[] }>) : null))
+        .then((found) => pickImage(found?.images))
+        .catch(() => null)
+      photos.set(id, photo)
+    }
+    return photo
+  }
+
+  // Spotify's listening history, read at most every few seconds.
+  let recent: { at: number; answer: { artists: RecentArtist[]; needsReconnect?: boolean } } | null = null
+  async function playedArtists(): Promise<{ artists: RecentArtist[]; needsReconnect?: boolean }> {
     if (recent && Date.now() - recent.at < RECENT_MS) return recent.answer
     const response = await api('GET', '/me/player/recently-played?limit=50')
     // Logins from before version 2.0 did not ask to read what was played.
@@ -616,20 +653,9 @@ export default function activate(orca: OrcaWorkerApi): void {
         uri: artist.uri ?? `spotify:artist:${artist.id}`,
         imageUrl: pickImage(track?.album?.images)
       })
-      if (artists.length === RECENT_ARTISTS) break
+      // One more than shown, in case the artist playing now is among them.
+      if (artists.length === RECENT_ARTISTS + 1) break
     }
-    // The artists' own photos when Spotify gives them; otherwise the cover stays.
-    const photos = await Promise.all(
-      artists.map((artist) =>
-        api('GET', `/artists/${encodeURIComponent(artist.id)}`)
-          .then((found) => (found.ok ? (found.json() as Promise<{ images?: SpotifyImage[] }>) : null))
-          .then((found) => pickImage(found?.images))
-          .catch(() => null)
-      )
-    )
-    photos.forEach((photo, index) => {
-      if (photo) artists[index].imageUrl = photo
-    })
     recent = { at: Date.now(), answer: { artists } }
     return recent.answer
   }
@@ -969,7 +995,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '2.0.2' },
+    info: { name: 'spotify-cd', version: '2.0.3' },
     log: (message) => orca.log(message)
   })
 

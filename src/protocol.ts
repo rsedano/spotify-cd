@@ -12,6 +12,8 @@ declare global {
     durationMs: number
     /** Podcast episodes have no lyrics. */
     episode: boolean
+    /** The song's main artist; none for podcast episodes. */
+    mainArtist: { id: string; name: string } | null
   }
 
   /** The Spotify Connect device playing now. */
