@@ -284,8 +284,6 @@ html.light .app.tinted { --karaoke: hsl(var(--k-h) var(--k-s) 36%); }
   -webkit-mask: radial-gradient(circle, transparent 0 24%, #000 25%);
           mask: radial-gradient(circle, transparent 0 24%, #000 25%);
 }
-.crate:not(:disabled):hover .mini-disc, .crate.now .mini-disc { animation: spin 6s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .crate .mini-disc { animation: none !important; } }
 .crate:not(:disabled):hover .mini { transform: translateY(-2px); }
 .mini { transition: transform .2s ease; }
 .crate.now .mini::after {
