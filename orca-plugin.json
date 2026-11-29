@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "spotify-cd",
   "name": "Turntable for Spotify",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Your Spotify music as a vinyl record on a turntable in Orca's sidebar, with a wave that moves to the bass and drums in the cover's colors, karaoke lyrics, your recent artists as records, playback controls and a device menu for Spotify Connect, Bluetooth and AirPlay. Ask any agent to play a song, and the sound comes out of your Mac.",
   "author": {
     "name": "rsedano",
@@ -46,11 +46,6 @@
       "path": "assets/screenshot-mac.jpg",
       "alt": "Two panels: one with its device menu open, listing Spotify devices and the Mac's sound outputs (speakers, Bluetooth and AirPlay), and one playing on this Mac.",
       "caption": "Pick where the music plays: Spotify devices, Bluetooth, AirPlay or any of your Mac's outputs."
-    },
-    {
-      "path": "assets/screenshot-setup.jpg",
-      "alt": "The setup card in a light theme: create a Spotify app, add the redirect URI and paste the Client ID.",
-      "caption": "Set up once with your own Spotify app. No client secret needed."
     }
   ],
   "engines": {
