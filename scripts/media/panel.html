@@ -47,6 +47,8 @@ const states = {
   disconnected: { connection: 'disconnected', redirectUri, playing: false, message: null, track: null, device: null }
 }
 const state = states[q.get('state') || 'playing']
+// output=airpods: this Mac plays through AirPods.
+if (q.get('output') === 'airpods' && state.device) state.device = { ...state.device, output: { name: 'AirPods Pro', kind: 'bluetooth' } }
 // Simulated music for the wave: a kick drum twice a second, with moving mids and treble.
 const beatShift = Number(q.get('beat') ?? 0)
 const started = Date.now()

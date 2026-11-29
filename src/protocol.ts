@@ -15,7 +15,13 @@ declare global {
   }
 
   /** The Spotify Connect device playing now. */
-  type PlayerDevice = { name: string; type: string; isThisMac: boolean }
+  type PlayerDevice = {
+    name: string
+    type: string
+    isThisMac: boolean
+    /** On this Mac: the sound output it plays through, such as AirPods or the built-in speakers. */
+    output?: { name: string; kind: MacOutput['kind'] } | null
+  }
 
   /** Everything the panel draws. */
   type PlayerState = {

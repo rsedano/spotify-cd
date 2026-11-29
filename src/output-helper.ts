@@ -3,6 +3,7 @@
 // Line Tools (see src/audio.ts), like the music wave's helper.
 export const OUTPUT_SOURCE = String.raw`// Lists and switches this Mac's sound outputs. Commands, each answering one JSON line:
 //   list       the outputs macOS offers now: built-in speakers, Bluetooth, HDMI, USB
+//   current    the one macOS plays through now, in a list of one
 //   bluetooth  paired Bluetooth audio devices that are not connected
 //   airplay    AirPlay speakers and TVs on the network (macOS lets only its own Sound settings
 //              and Control Center switch to them)
@@ -139,6 +140,8 @@ let arguments = CommandLine.arguments
 switch arguments.count > 1 ? arguments[1] : "list" {
 case "list":
   answer(list())
+case "current":
+  answer(list().filter { $0.active })
 case "airplay":
   answer(airplay())
 case "bluetooth":

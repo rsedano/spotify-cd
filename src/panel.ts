@@ -550,9 +550,21 @@ function render(next: PlayerState): void {
   el.deviceWrap.hidden = !connected
   el.device.classList.toggle('here', !!device?.isThisMac)
   el.device.disabled = busy
-  el.device.innerHTML = `${svg(device ? deviceIcon(device.type) : icons.speaker)}<span></span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">${icons.chevron}</svg>`
+  // On this Mac, name the output it plays through when it is not the built-in speakers.
+  const output = device?.isThisMac && device.output && device.output.kind !== 'builtin' ? device.output : null
+  const icon = output ? outputIcon(output.kind, output.name) : device ? deviceIcon(device.type) : icons.speaker
+  el.device.innerHTML = `${svg(icon)}<span></span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">${icons.chevron}</svg>`
   const label = el.device.querySelector('span')
-  if (label) label.textContent = !device ? 'Choose where to play' : device.isThisMac ? 'Playing on this Mac' : `Playing on ${device.name}`
+  if (label) {
+    label.textContent = !device
+      ? 'Choose where to play'
+      : output
+        ? `Playing on ${output.name}`
+        : device.isThisMac
+          ? 'Playing on this Mac'
+          : `Playing on ${device.name}`
+  }
+  el.device.title = output ? `Spotify on this Mac, through ${output.name}` : ''
   el.device.setAttribute('aria-label', `${label?.textContent ?? ''}. Change device`)
   el.toMac.hidden = !connected || !!device?.isThisMac
   el.toMac.disabled = busy

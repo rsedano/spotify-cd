@@ -28,6 +28,7 @@ main.system.macOutputs = async (args: string[]) => {
       { id: 'ca:hdmi', name: 'Monitor', kind: 'display', active: false, connected: true }
     ]
   }
+  if (args[0] === 'current') return [{ id: 'bt:aa', name: 'AirPods Pro', kind: 'bluetooth', active: true, connected: true }]
   if (args[0] === 'bluetooth') return [{ id: 'bt:aa', name: 'AirPods Pro', kind: 'bluetooth', active: false, connected: false }]
   if (args[0] === 'airplay') throw new Error('no network')
   selected.push(args[1])
@@ -414,6 +415,8 @@ test('lists this Mac\'s sound outputs, and plays through the one chosen', async 
   const state = await worker.request('output.select', { id: 'bt:aa', name: 'AirPods Pro' })
   assert.deepEqual(selected, ['bt:aa'])
   assert.equal(state.message, null)
+  // The state names the output this Mac plays through.
+  assert.deepEqual(state.device?.output, { name: 'AirPods Pro', kind: 'bluetooth' })
 
   // macOS lets only its Sound settings switch to AirPlay, so that is opened with a hint.
   const airplay = await worker.request('output.select', { id: 'ap:Living Room', name: 'Living Room' })

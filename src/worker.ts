@@ -33,6 +33,7 @@ const EXPIRES = 'accessExpiresAt'
 const LOGIN_WINDOW_MS = 5 * 60_000
 const ART_LIMIT = 700_000
 const DEVICE_WAIT_MS = 15_000
+const OUTPUT_READ_MS = 2000
 /** The device id that stands for this Mac before Spotify is open there. */
 const THIS_MAC = 'this-mac'
 const SOUND_SETTINGS = 'x-apple.systempreferences:com.apple.Sound-Settings.extension'
@@ -253,7 +254,39 @@ export default function activate(orca: OrcaWorkerApi): void {
     const isThisMac =
       (!!macId && device.id === macId) ||
       (device.type === 'Computer' && own.has(normalizeName(device.name)))
-    return { name: device.name, type: device.type ?? '', isThisMac }
+    if (!isThisMac) return { name: device.name, type: device.type ?? '', isThisMac }
+    // Never hold the state up for long: the helper may still be building the first time.
+    if (Date.now() - outputReadAt > OUTPUT_READ_MS) await Promise.race([readMacOutput(), sleep(400)])
+    return { name: device.name, type: device.type ?? '', isThisMac, output: macOutput }
+  }
+
+  // The sound output this Mac plays through now, read with the output helper and kept for a moment.
+  let macOutput: { name: string; kind: MacOutput['kind'] } | null = null
+  let outputReadAt = 0
+  let outputReading: Promise<void> | null = null
+  function readMacOutput(): Promise<void> {
+    outputReading ??= system
+      .macOutputs(['current'])
+      .then(
+        (found) => {
+          const [output] = Array.isArray(found) ? (found as MacOutput[]) : []
+          macOutput = output?.name ? { name: output.name, kind: output.kind } : null
+        },
+        () => {
+          macOutput = null
+        }
+      )
+      .finally(() => {
+        outputReadAt = Date.now()
+        outputReading = null
+      })
+    return outputReading
+  }
+
+  /** Where the music plays, in words: a device, this Mac, or this Mac's output such as AirPods. */
+  function where(device: PlayerDevice): string {
+    if (!device.isThisMac) return device.name
+    return device.output && device.output.kind !== 'builtin' ? `${device.output.name} (this Mac)` : 'this Mac'
   }
 
   async function findMac(): Promise<SpotifyDevice | null> {
@@ -364,6 +397,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         note = `Choose ${name} under Output in Sound settings to finish.`
       } else {
         await system.macOutputs(['select', id])
+        await outputReading
+        await readMacOutput()
       }
     } catch (error) {
       return { ...(await state()), message: (error as Error).message }
@@ -390,7 +425,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const track = next.connection === 'connected' ? next.track : null
     const text = track ? `${track.name} · ${track.artists}`.slice(0, 48) : 'Spotify'
     const tooltip = track
-      ? `${next.playing ? 'Playing' : 'Paused'}${next.device ? ` on ${next.device.isThisMac ? 'this Mac' : next.device.name}` : ''}. Click to ${next.playing ? 'pause' : 'play'}.`
+      ? `${next.playing ? 'Playing' : 'Paused'}${next.device ? ` on ${where(next.device)}` : ''}. Click to ${next.playing ? 'pause' : 'play'}.`
       : 'Turntable for Spotify: nothing playing'
     const icon = next.playing ? 'pause' : 'play'
     const key = `${text}|${tooltip}|${icon}`
@@ -773,7 +808,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         orca.panels.post('player.changed', next)
         if (next.message) throw fail('control_failed', next.message)
         return next.track
-          ? `${next.playing ? 'Playing' : 'Paused'}: ${next.track.name} by ${next.track.artists}${next.device ? ` on ${next.device.isThisMac ? 'this Mac' : next.device.name}` : ''}.`
+          ? `${next.playing ? 'Playing' : 'Paused'}: ${next.track.name} by ${next.track.artists}${next.device ? ` on ${where(next.device)}` : ''}.`
           : 'Done.'
       }
     },
@@ -860,7 +895,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         const now = await state()
         if (now.connection !== 'connected') return 'Spotify is not connected. Connect it in the Turntable panel in Orca.'
         if (!now.track) return now.message ?? 'Nothing is playing.'
-        return `${now.playing ? 'Playing' : 'Paused'}: ${now.track.name} by ${now.track.artists} (album ${now.track.album})${now.device ? ` on ${now.device.isThisMac ? 'this Mac' : now.device.name}` : ''}.`
+        return `${now.playing ? 'Playing' : 'Paused'}: ${now.track.name} by ${now.track.artists} (album ${now.track.album})${now.device ? ` on ${where(now.device)}` : ''}.`
       }
     }
   ]
@@ -868,7 +903,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '1.9.0' },
+    info: { name: 'spotify-cd', version: '1.9.1' },
     log: (message) => orca.log(message)
   })
 
