@@ -80,14 +80,14 @@ const scenes = {
     <div style="position:absolute;left:110px;top:200px">
       <div class="eyebrow">Orca plugin</div>
       <h1>Your music,<br>spinning in Orca.</h1>
-      <p class="lead">The song you play on Spotify, as a CD with its album art. Play, pause and skip from the sidebar, or ask any agent to put a song on.</p>
-      <div class="chips"><span class="chip">Album art on a spinning CD</span><span class="chip">Play from an agent prompt</span><span class="chip">Sound on your Mac</span></div>
+      <p class="lead">The song you play on Spotify, as a record on a turntable, with its album art on the label. Play, pause and skip from the sidebar, or ask any agent to put a song on.</p>
+      <div class="chips"><span class="chip">Album art on a spinning record</span><span class="chip">Play from an agent prompt</span><span class="chip">Sound on your Mac</span></div>
     </div>
     <div style="position:absolute;right:150px;top:140px">${panel('state=playing&cover=neon&lyrics=off&angle=24', 585)}</div>`,
   panel: `
     <div class="center" style="padding-top:64px">
-      <h2>A CD for every song</h2>
-      <p class="lead" style="text-align:center;max-width:760px;margin-top:12px">The album art is printed on the disc, the song name sits on top, and it spins while the music plays.</p>
+      <h2>A record for every song</h2>
+      <p class="lead" style="text-align:center;max-width:760px;margin-top:12px">The album art is the record's label, the song name sits on top, and the tonearm plays it while the record spins.</p>
       <div class="row" style="margin-top:44px;align-items:flex-start">
         ${panel('state=playing&cover=paper&lyrics=off&angle=300', 565)}
         ${panel('state=playing&cover=neon&lyrics=off&angle=24', 565)}
@@ -127,7 +127,7 @@ const scenes = {
     <div style="position:absolute;left:110px;top:230px">
       <div class="eyebrow">Karaoke lyrics</div>
       <h1 style="font-size:56px">Sing along.</h1>
-      <p class="lead">Lyrics under the CD that follow the singer: each word fills in as it is sung, in a color taken from the album art. Hide them with one click when you just want the music.</p>
+      <p class="lead">Lyrics under the turntable that follow the singer: each word fills in as it is sung, in a color taken from the album art. Hide them with one click when you just want the music.</p>
       <div class="chips"><span class="chip">Word by word</span><span class="chip">Show or hide</span><span class="chip">Lyrics from LRCLIB</span></div>
     </div>
     <div style="position:absolute;right:150px;top:60px">${panel('state=playing&cover=neon&angle=60&at=18600', 820)}</div>`,
@@ -135,7 +135,7 @@ const scenes = {
     <div style="position:absolute;left:96px;top:230px;width:440px">
       <div class="eyebrow">Music wave</div>
       <h1 style="font-size:56px">Feel the beat.</h1>
-      <p class="lead" style="font-size:19px">A wave around the CD moves with the bass and drums of what Spotify plays on your Mac, in the colors of the album cover. Every kick sends a ring rolling out.</p>
+      <p class="lead" style="font-size:19px">A wave around the record moves with the bass and drums of what Spotify plays on your Mac, in the colors of the album cover. Every kick sends a ring rolling out.</p>
       <div class="chips" style="max-width:440px"><span class="chip">Bass, mids and treble</span><span class="chip">Cover colors</span><span class="chip">Nothing recorded</span></div>
     </div>
     <div class="row" style="position:absolute;right:80px;top:150px;gap:24px">

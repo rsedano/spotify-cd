@@ -5,22 +5,22 @@
 <h1 align="center">CD Player for Spotify</h1>
 
 <p align="center">
-  Your Spotify music as a CD spinning in <a href="https://www.onorca.dev">Orca</a>'s sidebar.<br>
-  Album art on the disc, the song on top, controls underneath, and agents that play what you ask for.
+  Your Spotify music as a vinyl record spinning on a turntable in <a href="https://www.onorca.dev">Orca</a>'s sidebar.<br>
+  Album art on the record's label, the song on top, controls underneath, and agents that play what you ask for.
 </p>
 
 <p align="center">
-  <img src="assets/cover.jpg" alt="The CD Player panel spinning a CD printed with album art, next to the headline Your music, spinning in Orca.">
+  <img src="assets/cover.jpg" alt="The CD Player panel with a record spinning on a turntable, the album art on its label, next to the headline Your music, spinning in Orca.">
 </p>
 
 ## Features
 
-<img src="docs/demo.gif" width="300" align="right" alt="The panel playing a song while the CD turns.">
+<img src="docs/demo.gif" width="300" align="right" alt="The panel playing a song while the record turns and the tonearm plays it.">
 
-- **A CD for every song.** The album art is printed on a CD that spins while the music plays and stops when you pause.
-- **A wave that feels the beat.** A glowing wave around the CD moves with the bass, mids and treble of what Spotify plays on your Mac, in the colors of the album cover. Every kick drum sends a ring rolling out.
-- **The song on top.** The song name, the artist and the device it plays on sit above the disc.
-- **Karaoke lyrics.** Lyrics under the CD follow the singer: each word of the current line fills in as it is sung, in a color taken from the album art. **Hide lyrics** tucks them away, and the panel remembers your choice.
+- **A record for every song.** The song plays as a vinyl record on a wooden turntable, with the album art as its center label. The record spins while the music plays. The tonearm drops onto the record, moves toward the label as the song goes on, and lifts back to its rest when you pause.
+- **A wave that feels the beat.** A glowing wave around the record moves with the bass, mids and treble of what Spotify plays on your Mac, in the colors of the album cover. Every kick drum sends a ring rolling out.
+- **The song on top.** The song name, the artist and the device it plays on sit above the turntable.
+- **Karaoke lyrics.** Lyrics under the turntable follow the singer: each word of the current line fills in as it is sung, in a color taken from the album art. **Hide lyrics** tucks them away, and the panel remembers your choice.
 - **Playback controls.** Previous, play/pause and next, right in the sidebar.
 - **Sound on your Mac.** Started a song on your phone? One click moves it to your Mac, and the plugin opens Spotify there for you.
 - **Ask an agent.** Claude Code and the other agents Orca launches get Spotify tools: "play Midnight City by M83", "queue something by Daft Punk", "what's playing?".
@@ -35,7 +35,7 @@
     <td><img src="assets/screenshot-lyrics.jpg" alt="The panel with karaoke lyrics: the line being sung fills in word by word."></td>
   </tr>
   <tr>
-    <td><img src="assets/screenshot-wave.jpg" alt="A glowing wave around the CD in the colors of the album cover."></td>
+    <td><img src="assets/screenshot-wave.jpg" alt="A glowing wave around the record in the colors of the album cover."></td>
     <td><img src="assets/screenshot-agent.jpg" alt="An agent prompt playing a song through the spotify_play tool, and the panel showing it."></td>
   </tr>
   <tr>
@@ -92,7 +92,7 @@ A new Spotify app runs in development mode, where only users you add to its allo
 
 ### In the sidebar
 
-Play something in Spotify on any device. The panel shows the song and spins the CD.
+Play something in Spotify on any device. The panel shows the song and spins the record.
 
 - **Previous, play/pause, next** control the device that is playing.
 - **Play on this Mac** appears when the music plays on another device, such as your phone. It moves the sound to your Mac and starts the Spotify app there if it is closed.
@@ -141,8 +141,8 @@ Change these in Orca's Settings, under the plugin.
 | --- | --- | --- |
 | Spotify Client ID | empty | The Client ID of your Spotify app. The panel sets it for you. |
 | Login callback port | `8888` | Where Orca listens while you log in. Keep it in step with your app's Redirect URI. |
-| Show lyrics | on | Show lyrics under the CD. The panel's Show/Hide button changes it too. |
-| Music wave | on | Draw the wave that moves with the music around the CD. |
+| Show lyrics | on | Show lyrics under the turntable. The panel's Show/Hide button changes it too. |
+| Music wave | on | Draw the wave that moves with the music around the record. |
 
 ## Privacy and security
 
@@ -185,7 +185,7 @@ Orca runs the TypeScript as written. There is no build step.
 
 | File | Role |
 | --- | --- |
-| `src/panel.ts` | The sidebar panel: the CD, the song and the controls. It asks the worker for the state every 3 seconds while visible. |
+| `src/panel.ts` | The sidebar panel: the turntable, the song and the controls. It asks the worker for the state every 3 seconds while visible. |
 | `src/worker.ts` | The Node worker: Spotify login, token refresh, Web API calls, album art, the status bar and the agent tools. |
 | `src/mcp.ts` | A small MCP server over HTTP for the agent tools. |
 | `src/lyrics.ts` | Looks lyrics up on LRCLIB, parses time-synced LRC (word timings too) and times each word for the karaoke fill. |

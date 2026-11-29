@@ -1,24 +1,25 @@
 <!doctype html>
-<!-- The plugin icon: a CD printed with the "Neon Harbor" cover, on a transparent background. -->
+<!-- The plugin icon: a vinyl record with the "Neon Harbor" cover as its label, on a transparent background. -->
 <html><head><meta charset="utf-8">
 <style>
 html, body { margin: 0; width: 512px; height: 512px; background: transparent; }
-.disc { position: absolute; inset: 36px; border-radius: 50%;
-  background: conic-gradient(from 20deg, #cfd3d8, #8e949b, #e9ecef, #9aa0a6, #d7dade, #858b92, #cfd3d8);
-  -webkit-mask: radial-gradient(circle, transparent 0 8%, #000 calc(8% + .5px));
-  box-shadow: 0 10px 24px rgba(0,0,0,.35); transform: rotate(-18deg); }
-.art { position: absolute; inset: 0; border-radius: 50%; background: center / cover;
-  -webkit-mask: radial-gradient(circle, transparent 0 19%, #000 calc(19% + .5px)); }
-.ring { position: absolute; border-radius: 50%; border: 3px solid rgba(255,255,255,.6); }
-.sheen { position: absolute; inset: 36px; border-radius: 50%; mix-blend-mode: screen;
-  background: conic-gradient(from 200deg, transparent 0 8%, rgba(255,0,170,.22) 12%, rgba(0,210,255,.24) 16%, rgba(255,240,0,.18) 20%, transparent 26% 58%, rgba(0,255,170,.18) 62%, rgba(170,0,255,.22) 66%, transparent 72%);
-  -webkit-mask: radial-gradient(circle, transparent 0 19%, #000 calc(19% + .5px)); }
-.shine { position: absolute; inset: 36px; border-radius: 50%; background: linear-gradient(135deg, rgba(255,255,255,.35), transparent 45%);
-  -webkit-mask: radial-gradient(circle, transparent 0 8%, #000 calc(8% + .5px)); }
+.disc { position: absolute; inset: 32px; border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 52%, rgba(255,255,255,.07) 52% 53.5%, transparent 53.5% 68%,
+      rgba(255,255,255,.07) 68% 69.5%, transparent 69.5% 95%, rgba(255,255,255,.12) 95% 97%, transparent 97%),
+    repeating-radial-gradient(circle, #161618 0 2px, #0a0a0b 2px 4px);
+  box-shadow: 0 10px 24px rgba(0,0,0,.4); }
+.label { position: absolute; inset: 31%; border-radius: 50%; background: center / cover; transform: rotate(-18deg);
+  box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
+.sheen { position: absolute; inset: 32px; border-radius: 50%;
+  background: conic-gradient(from -40deg, transparent 0 3%, rgba(255,255,255,.22) 8%, transparent 14% 50%, rgba(255,255,255,.16) 57%, transparent 63%);
+  -webkit-mask: radial-gradient(circle, transparent 0 19.5%, #000 20%); }
+.spindle { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff, #9aa0a6 60%, #4b5056); box-shadow: 0 1px 3px rgba(0,0,0,.6); }
 </style>
 <script src="covers.js"></script>
 </head><body>
-<div class="disc"><div class="art" id="art"></div><div class="ring" style="inset:0;border-color:rgba(255,255,255,.4)"></div><div class="ring" style="inset:31%;background:radial-gradient(circle,rgba(255,255,255,.4),rgba(200,205,210,.25))"></div><div class="ring" style="inset:40%;border-color:rgba(0,0,0,.25)"></div></div>
-<div class="sheen"></div><div class="shine"></div>
+<div class="disc"><div class="label" id="art"></div></div>
+<div class="sheen"></div><div class="spindle"></div>
 <script>document.getElementById('art').style.backgroundImage = `url(${makeCover('neon')})`</script>
 </body></html>

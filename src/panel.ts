@@ -1,4 +1,4 @@
-// The panel: a CD that spins while Spotify plays, with the album art printed on it, the song
+// The panel: a record that spins on a turntable while Spotify plays, with the album art on its label, the song
 // name above and the controls below. Orca wraps this module in a page (an "html" panel), so it
 // draws with the DOM. Panels cannot reach the network; the worker fetches everything.
 import { currentLine, karaokeWords, wordFill, type KaraokeWord } from './lyrics'
@@ -38,62 +38,89 @@ body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em;
 }
 
-.stage { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin: -10px 0; }
-/* The disc sits inside the stage; the music wave is drawn around it on the canvas behind. */
-.disc, .sheen, .shine { position: absolute; inset: 12%; border-radius: 50%; }
+/* The turntable: a walnut deck with a platter, the record on it and a tonearm. */
+.stage {
+  position: relative; width: min(100%, 320px); aspect-ratio: 1; border-radius: 16px; overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.10), transparent 60%),
+    repeating-linear-gradient(95deg, rgba(0,0,0,.10) 0 2px, transparent 2px 7px, rgba(255,255,255,.035) 7px 9px, transparent 9px 15px),
+    linear-gradient(160deg, #5a3a24, #3b2416 55%, #2a190f);
+  box-shadow: 0 14px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18), inset 0 -2px 6px rgba(0,0,0,.35);
+}
+/* The music wave glows on the deck, around the platter. */
 .wave { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .wave-note { margin-top: -6px; max-width: 280px; text-align: center; font-size: 11px; color: var(--orca-muted-foreground); }
 .wave-note:empty { display: none; }
-.disc {
-  /* The bare disc: brushed silver, with a real hole cut through the middle. */
+.platter, .disc, .sheen { position: absolute; border-radius: 50%; }
+.platter {
+  /* The aluminium platter: its strobe dots show around the record and turn with it. */
+  inset: 12%;
   background:
-    repeating-radial-gradient(circle, rgba(255,255,255,.05) 0 1px, transparent 1px 3px),
-    conic-gradient(from 20deg, #cfd3d8, #8e949b, #e9ecef, #9aa0a6, #d7dade, #858b92, #cfd3d8);
-  -webkit-mask: radial-gradient(circle, transparent 0 7%, #000 calc(7% + .5px));
-          mask: radial-gradient(circle, transparent 0 7%, #000 calc(7% + .5px));
-  box-shadow: 0 10px 30px rgba(0,0,0,.35);
-  animation: spin 24s linear infinite;
-  animation-play-state: paused;
+    radial-gradient(circle, transparent 0 93%, rgba(0,0,0,.35) 93% 94%, transparent 94%),
+    repeating-conic-gradient(#d9dce0 0 3deg, #6f747a 3deg 6deg);
+  box-shadow: 0 6px 18px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.4);
 }
-.playing .disc { animation-play-state: running; }
-@media (prefers-reduced-motion: reduce) { .disc { animation-duration: 60s; } }
+.platter, .disc { animation: spin 24s linear infinite; animation-play-state: paused; }
+.playing .platter, .playing .disc { animation-play-state: running; }
+@media (prefers-reduced-motion: reduce) { .platter, .disc { animation-duration: 60s; } }
 @keyframes spin { to { transform: rotate(360deg); } }
-
-/* The album art is printed on the disc, outside the clear hub. */
+.disc {
+  /* The record: black vinyl with fine grooves and the quiet gaps between tracks. */
+  inset: 14%;
+  background:
+    radial-gradient(circle, transparent 0 36%, rgba(0,0,0,.6) 36% 38%, transparent 38%),
+    radial-gradient(circle, transparent 0 52%, rgba(255,255,255,.05) 52% 53%, transparent 53% 65%,
+      rgba(255,255,255,.05) 65% 66%, transparent 66% 79%, rgba(255,255,255,.05) 79% 80%, transparent 80% 96%,
+      rgba(255,255,255,.08) 96% 97.5%, transparent 97.5%),
+    repeating-radial-gradient(circle, #141416 0 1px, #0a0a0b 1px 2px);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 2px 4px rgba(0,0,0,.5);
+}
+/* The center label is the album art. */
+.label {
+  position: absolute; inset: 32%; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle, #f1e6cf, #d9c7a3);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.5);
+}
 .art {
   position: absolute; inset: 0; border-radius: 50%;
   background: center / cover no-repeat;
-  -webkit-mask: radial-gradient(circle, transparent 0 18%, #000 calc(18% + .5px));
-          mask: radial-gradient(circle, transparent 0 18%, #000 calc(18% + .5px));
   opacity: 0; transition: opacity .4s ease;
 }
 .art.shown { opacity: 1; }
-.ring { position: absolute; border-radius: 50%; border: 1px solid rgba(255,255,255,.55); }
-.ring.hub { inset: 32%; background: radial-gradient(circle, rgba(255,255,255,.35), rgba(200,205,210,.2)); }
-.ring.inner { inset: 41%; border-color: rgba(0,0,0,.25); }
-.ring.rim { inset: 0; border-color: rgba(255,255,255,.35); }
 .marker {
-  /* A small sticker on the hub so the spin is visible even without art. */
-  position: absolute; left: 50%; top: 34%; width: 6%; height: 3%; margin-left: -3%;
-  border-radius: 2px; background: rgba(0,0,0,.25);
+  /* A mark on the label so the spin is visible even without art. */
+  position: absolute; left: 50%; top: 12%; width: 22%; height: 7%; margin-left: -11%;
+  border-radius: 2px; background: rgba(0,0,0,.3);
 }
-
-/* Light catching the disc: it stays still while the disc turns underneath. */
+/* Light falling on the vinyl: it stays still while the record turns underneath. */
 .sheen {
-  pointer-events: none;
-  background: conic-gradient(from 200deg,
-    transparent 0 8%, rgba(255,0,170,.16) 12%, rgba(0,210,255,.18) 16%, rgba(255,240,0,.14) 20%,
-    transparent 26% 58%, rgba(0,255,170,.14) 62%, rgba(170,0,255,.16) 66%, transparent 72%);
-  mix-blend-mode: screen;
-  -webkit-mask: radial-gradient(circle, transparent 0 18%, #000 calc(18% + .5px));
-          mask: radial-gradient(circle, transparent 0 18%, #000 calc(18% + .5px));
+  inset: 14%; pointer-events: none;
+  background: conic-gradient(from -40deg,
+    transparent 0 3%, rgba(255,255,255,.16) 8%, transparent 14% 50%,
+    rgba(255,255,255,.11) 57%, transparent 63%);
+  -webkit-mask: radial-gradient(circle, transparent 0 18.5%, #000 19%);
+          mask: radial-gradient(circle, transparent 0 18.5%, #000 19%);
 }
-.shine {
-  pointer-events: none;
-  background: linear-gradient(135deg, rgba(255,255,255,.28), transparent 45%);
-  -webkit-mask: radial-gradient(circle, transparent 0 7%, #000 calc(7% + .5px));
-          mask: radial-gradient(circle, transparent 0 7%, #000 calc(7% + .5px));
+.spindle {
+  position: absolute; left: 50%; top: 50%; width: 3.2%; height: 3.2%; transform: translate(-50%, -50%);
+  border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #9aa0a6 60%, #4b5056);
+  box-shadow: 0 1px 2px rgba(0,0,0,.6);
 }
+/* The tonearm: it rests beside the platter, drops onto the record while the song plays and
+   moves inward as the song goes on. */
+.tonearm { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.tonearm .arm {
+  transform-box: view-box; transform-origin: 86px 14px; transform: rotate(var(--arm, -6deg));
+  transition: transform 1.2s cubic-bezier(.3,.7,.3,1);
+  filter: drop-shadow(1.5px 2.5px 1.5px rgba(0,0,0,.55));
+}
+/* The speed and the light that shows it is turning. */
+.speed {
+  position: absolute; left: 5%; bottom: 4.5%; display: flex; align-items: center; gap: 5px;
+  font: 600 9px/1 var(--orca-font-sans, system-ui, sans-serif); letter-spacing: .06em; color: rgba(255,240,225,.55);
+}
+.speed i { width: 6px; height: 6px; border-radius: 50%; background: #4a2c1a; box-shadow: inset 0 1px 1px rgba(0,0,0,.5); }
+.playing .speed i { background: #ff5a3c; box-shadow: 0 0 6px #ff5a3c; }
 
 .controls { display: flex; align-items: center; gap: 14px; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -201,15 +228,34 @@ app.innerHTML = `
   <div class="device" id="device"></div>
   <div class="stage" id="stage" role="img">
     <canvas class="wave" id="wave" aria-hidden="true"></canvas>
+    <div class="platter"></div>
     <div class="disc">
-      <div class="art" id="art"></div>
-      <div class="ring rim"></div>
-      <div class="ring hub"></div>
-      <div class="ring inner"></div>
-      <div class="marker"></div>
+      <div class="label">
+        <div class="marker"></div>
+        <div class="art" id="art"></div>
+      </div>
     </div>
     <div class="sheen"></div>
-    <div class="shine"></div>
+    <div class="spindle"></div>
+    <svg class="tonearm" viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <linearGradient id="metal" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stop-color="#f4f5f7"/><stop offset=".5" stop-color="#a7adb4"/><stop offset="1" stop-color="#d6d9dd"/>
+        </linearGradient>
+      </defs>
+      <rect x="87.8" y="52.8" width="5.2" height="2.6" rx="1" fill="#1c120b" opacity=".8"/>
+      <circle cx="86" cy="14" r="7.5" fill="#1d1d20"/>
+      <circle cx="86" cy="14" r="7.5" fill="none" stroke="rgba(255,255,255,.18)" stroke-width=".6"/>
+      <g class="arm" id="arm">
+        <rect x="83" y="2.5" width="6" height="7" rx="1.4" fill="#2b2b2f" stroke="#5a5d63" stroke-width=".5"/>
+        <path d="M86 9 V62 L84 70" fill="none" stroke="url(#metal)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="86" cy="14" r="3.6" fill="url(#metal)"/>
+        <circle cx="86" cy="14" r="1.3" fill="#3a3d42"/>
+        <path d="M80.6 68.6 L86.4 70.4 L84.6 77.4 L79 75.6 Z" fill="#26262a" stroke="#6b6f76" stroke-width=".45" stroke-linejoin="round"/>
+        <path d="M86.2 71 L89.6 71.8" stroke="url(#metal)" stroke-width=".9" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <div class="speed"><i></i>33⅓</div>
   </div>
   <div class="wave-note" id="wave-note"></div>
   <div class="controls">
@@ -261,6 +307,7 @@ const el = {
   device: $('device'),
   toMac: $<HTMLButtonElement>('to-mac'),
   stage: $('stage'),
+  arm: document.getElementById('arm') as unknown as SVGGElement,
   wave: $<HTMLCanvasElement>('wave'),
   waveNote: $('wave-note'),
   art: $('art'),
@@ -361,6 +408,23 @@ function paintWave(now: number): void {
   context.setTransform(ratio, 0, 0, ratio, 0, 0)
   stepWave(wave, now, showWave && !!current?.playing)
   drawWave(context, size, size * 0.38, wave, waveColors, now)
+  moveArm()
+}
+
+// The tonearm sits on the record while it plays: on the outer groove at the start of the song,
+// near the label at the end. When the music stops it lifts back to its rest.
+const REST_ANGLE = -6
+let armAngle = Number.NaN
+function moveArm(): void {
+  const track = current?.track
+  const playing = !!track && !!current?.playing && current.connection === 'connected'
+  const position = readClock()
+  const progress =
+    track && track.durationMs > 0 && Number.isFinite(position) ? Math.min(1, Math.max(0, position / track.durationMs)) : 0
+  const angle = playing ? 10 + progress * 14 : REST_ANGLE
+  if (Math.abs(angle - armAngle) < 0.05) return
+  armAngle = angle
+  el.arm.style.setProperty('--arm', `${angle.toFixed(2)}deg`)
 }
 
 function render(next: PlayerState): void {
@@ -373,7 +437,7 @@ function render(next: PlayerState): void {
   el.artist.textContent = track?.artists ?? ''
   el.stage.setAttribute(
     'aria-label',
-    track ? `${track.album || track.name} cover on a ${next.playing ? 'spinning' : 'stopped'} CD` : 'Empty CD'
+    track ? `${track.album || track.name} on a ${next.playing ? 'spinning' : 'stopped'} record` : 'Empty turntable'
   )
 
   el.toggle.innerHTML = svg(next.playing ? icons.pause : icons.play)

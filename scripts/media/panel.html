@@ -18,7 +18,7 @@ const angle = q.get('angle')
 if (angle !== null) {
   const style = document.createElement('style')
   // A still picture: freeze the disc and skip the art's fade-in, which headless Chrome may catch midway.
-  style.textContent = `.disc { animation-play-state: paused !important; animation-delay: ${-(Number(angle) / 360) * 24}s !important; } .art { transition: none !important; }`
+  style.textContent = `.disc, .platter { animation-play-state: paused !important; animation-delay: ${-(Number(angle) / 360) * 24}s !important; } .art, .tonearm .arm { transition: none !important; }`
   document.head.append(style)
 }
 const songs = {
@@ -38,7 +38,7 @@ const words = [
 const lyrics = { kind: 'synced', lines: words.map((text, i) => ({ timeMs: i * 4000, text })) }
 const redirectUri = 'http://127.0.0.1:8888/callback'
 const progressMs = Number(q.get('at') ?? 21000)
-const base = { connection: 'connected', redirectUri, playing: true, message: null, track, progressMs, device: { name: 'Alex’s MacBook Pro', type: 'Computer', isThisMac: true } }
+const base = { connection: 'connected', redirectUri, playing: true, message: null, track, progressMs, sampledAt: Date.now(), device: { name: 'Alex’s MacBook Pro', type: 'Computer', isThisMac: true } }
 const states = {
   playing: base,
   iphone: { ...base, device: { name: 'iPhone', type: 'Smartphone', isThisMac: false } },
@@ -72,7 +72,7 @@ window.orca = {
       : state,
     on: (event, handler) => {
       handlers[event] = handler
-      if (event === 'audio.levels' && state.playing) setInterval(() => handler({ b: music() }), 66)
+      if (event === 'audio.levels' && state.playing && state.device?.isThisMac) setInterval(() => handler({ b: music() }), 66)
       return { dispose() {} }
     }
   },
