@@ -38,10 +38,10 @@ const words = [
 const lyrics = { kind: 'synced', lines: words.map((text, i) => ({ timeMs: i * 4000, text })) }
 const redirectUri = 'http://127.0.0.1:8888/callback'
 const progressMs = Number(q.get('at') ?? 21000)
-const base = { connection: 'connected', redirectUri, playing: true, message: null, track, progressMs, sampledAt: Date.now(), device: { name: 'Alex’s MacBook Pro', type: 'Computer', isThisMac: true } }
+const base = { connection: 'connected', redirectUri, playing: true, message: null, track, progressMs, sampledAt: Date.now(), device: { name: 'Alex’s MacBook Pro', type: 'Computer', isThisMac: true, volume: 70 } }
 const states = {
   playing: base,
-  iphone: { ...base, device: { name: 'iPhone', type: 'Smartphone', isThisMac: false } },
+  iphone: { ...base, device: { name: 'iPhone', type: 'Smartphone', isThisMac: false, volume: 55 } },
   idle: { ...base, playing: false, track: null, device: null },
   setup: { connection: 'needs-client-id', redirectUri, playing: false, message: null, track: null, device: null },
   disconnected: { connection: 'disconnected', redirectUri, playing: false, message: null, track: null, device: null }
@@ -122,15 +122,12 @@ window.orca = {
   },
   shell: { openExternal: async () => ({ opened: true }) }
 }
+// full=1 lays the panel out as in its full screen window.
+if (q.get('full') === '1') window.turntableWindow = true
 </script>
 <script type="module" src="build/panel.js"></script>
 <script>
 // menu=open shows the device menu, as if the device line had been clicked.
-// full=1 lays the panel out as in full screen, which headless Chrome cannot enter.
-if (q.get('full') === '1') setTimeout(() => {
-  Object.defineProperty(Document.prototype, 'fullscreenElement', { get: () => document.querySelector('.app') })
-  document.dispatchEvent(new Event('fullscreenchange'))
-}, 200)
 if (q.get('menu') === 'open') setTimeout(() => document.getElementById('device')?.click(), 300)
 </script>
 </head>

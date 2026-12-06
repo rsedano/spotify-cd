@@ -22,6 +22,7 @@ const icons = {
   check: '<path d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/>',
   expand: '<path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/>',
   collapse: '<path d="M8 4h2v6H4V8h4zm6 0h2v4h4v2h-6zM4 14h6v6H8v-4H4zm10 0h6v2h-4v4h-2z"/>',
+  quieter: '<path d="M6 9h4l5-4v14l-5-4H6zM17 8.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2z"/>',
   chevron: '<path d="M7 10l5 5 5-5z"/>',
   laptop: '<path d="M5 5h14a1 1 0 0 1 1 1v9H4V6a1 1 0 0 1 1-1zm1 2v6h12V7zM2 17h20v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>'
 }
@@ -158,6 +159,37 @@ button:disabled { cursor: default; opacity: .45; }
 .ctrl:not(:disabled):hover { filter: brightness(1.1); }
 .ctrl:focus-visible, .btn:focus-visible, input:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; }
 
+/* The volume of the device playing: quieter, a slider, louder, and the level. */
+.volume { display: flex; align-items: center; gap: 6px; width: min(100%, 240px); margin-top: -4px; }
+.volume[hidden] { display: none; }
+.vol-step {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  border: 1px solid transparent; background: none; color: var(--orca-muted-foreground);
+}
+.vol-step:hover { color: var(--orca-foreground); border-color: var(--orca-border); }
+.vol-step:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; }
+.vol-step svg { width: 16px; height: 16px; fill: currentColor; }
+.volume input {
+  flex: 1; min-width: 0; height: 18px; margin: 0; background: none; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+}
+.volume input::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--orca-foreground) var(--v, 50%), var(--orca-border) var(--v, 50%));
+}
+.volume input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%;
+  background: var(--orca-foreground); box-shadow: 0 1px 3px rgba(0,0,0,.5);
+}
+.volume input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--orca-border); }
+.volume input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--orca-foreground); }
+.volume input::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--orca-foreground); }
+.volume input:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; border-radius: 4px; }
+.vol-value {
+  flex: none; width: 34px; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums;
+  color: var(--orca-muted-foreground);
+}
+
 /* Where the music plays: a button that opens the list of Spotify devices. */
 .device-wrap { position: relative; display: flex; justify-content: center; max-width: 100%; margin-top: -8px; }
 .device-wrap[hidden] { display: none; }
@@ -280,6 +312,8 @@ html.light .app.tinted { --karaoke: hsl(var(--k-h) var(--k-s) 36%); }
 .app.full .artist { font-size: clamp(14px, 1.5vw, 20px); margin-top: -6px; }
 .app.full .device { font-size: 13px; }
 .app.full .controls { gap: 22px; margin: 6px 0; }
+.app.full .volume { width: min(100%, 320px); gap: 10px; }
+.app.full .vol-value { font-size: 13px; width: 40px; }
 .app.full .ctrl { width: 48px; height: 48px; }
 .app.full .ctrl.main { width: 66px; height: 66px; }
 .app.full .ctrl svg { width: 22px; height: 22px; }
@@ -474,6 +508,12 @@ app.innerHTML = `
     <button class="ctrl main" id="toggle" aria-label="Play">${svg(icons.play)}</button>
     <button class="ctrl" id="next" aria-label="Next">${svg(icons.next)}</button>
   </div>
+  <div class="volume" id="volume" hidden>
+    <button class="vol-step" id="volume-down" title="Volume down 10%" aria-label="Volume down">${svg(icons.quieter)}</button>
+    <input type="range" id="volume-level" min="0" max="100" step="1" aria-label="Volume" />
+    <button class="vol-step" id="volume-up" title="Volume up 10%" aria-label="Volume up">${svg(icons.speaker)}</button>
+    <span class="vol-value" id="volume-value"></span>
+  </div>
   <button class="btn to-mac" id="to-mac" hidden>${svg(icons.laptop)}<span>Play on this Mac</span></button>
   <div class="message" id="message" role="status"></div>
   <section class="lyrics" id="lyrics" hidden>
@@ -535,6 +575,11 @@ const el = {
   previous: $<HTMLButtonElement>('previous'),
   toggle: $<HTMLButtonElement>('toggle'),
   next: $<HTMLButtonElement>('next'),
+  volume: $('volume'),
+  volumeDown: $<HTMLButtonElement>('volume-down'),
+  volumeUp: $<HTMLButtonElement>('volume-up'),
+  volumeLevel: $<HTMLInputElement>('volume-level'),
+  volumeValue: $('volume-value'),
   message: $('message'),
   needsId: $('needs-id'),
   disconnected: $('disconnected'),
@@ -691,6 +736,12 @@ function render(next: PlayerState): void {
   el.device.setAttribute('aria-label', `${label?.textContent ?? ''}. Change device`)
   el.toMac.hidden = !connected || !!device?.isThisMac
   el.toMac.disabled = busy
+
+  // Some speakers and TVs do not let Spotify change their volume: no slider for those.
+  const volume = typeof device?.volume === 'number' ? device.volume : null
+  el.volume.hidden = volume === null
+  // While the person moves the slider it keeps their level, not the one Spotify still reports.
+  if (volume !== null && !volumeMoving()) showVolume(volume)
 
   el.message.textContent = next.message ?? ''
   el.redirect.textContent = next.redirectUri
@@ -1053,6 +1104,57 @@ async function control(action: PlayerAction): Promise<void> {
     if (current) render(current)
   }
 }
+
+// The volume: the slider and its two buttons set the level of the device playing. The level goes
+// to the worker shortly after the last move, one request at a time.
+const VOLUME_STEP = 10
+let volumeWanted: number | null = null
+let volumeSending = false
+let volumeHeldUntil = 0
+let volumeTimer: ReturnType<typeof setTimeout> | undefined
+
+const volumeMoving = () => volumeWanted !== null || volumeSending || Date.now() < volumeHeldUntil
+
+function showVolume(percent: number): void {
+  el.volumeLevel.value = String(percent)
+  el.volume.style.setProperty('--v', `${percent}%`)
+  el.volumeValue.textContent = `${percent}%`
+  el.volumeLevel.setAttribute('aria-valuetext', `${percent}%`)
+}
+
+function setVolume(level: number): void {
+  const percent = Math.min(100, Math.max(0, Math.round(level)))
+  showVolume(percent)
+  volumeWanted = percent
+  volumeHeldUntil = Date.now() + 1500
+  clearTimeout(volumeTimer)
+  volumeTimer = setTimeout(() => void sendVolume(), 120)
+}
+
+async function sendVolume(): Promise<void> {
+  if (volumeSending) return
+  volumeSending = true
+  let answer: PlayerState | null = null
+  while (volumeWanted !== null) {
+    const percent = volumeWanted
+    volumeWanted = null
+    try {
+      answer = await orca.plugin.request('player.volume', { percent })
+    } catch (error) {
+      answer = null
+      fail(error)
+    }
+  }
+  volumeSending = false
+  if (!answer) return
+  // A refusal (a device whose volume Spotify cannot change) shows the real level again.
+  if (answer.message) volumeHeldUntil = 0
+  render(answer)
+}
+
+el.volumeLevel.addEventListener('input', () => setVolume(Number(el.volumeLevel.value)))
+el.volumeDown.addEventListener('click', () => setVolume(Number(el.volumeLevel.value) - VOLUME_STEP))
+el.volumeUp.addEventListener('click', () => setVolume(Number(el.volumeLevel.value) + VOLUME_STEP))
 
 function deviceIcon(type: string): string {
   const kind = type.toLowerCase()
@@ -1421,7 +1523,7 @@ showFullScreen()
 el.fs.addEventListener('click', () => (inWindow ? closeWindow() : void openWindow()))
 document.addEventListener('keydown', (event) => {
   const target = event.target as HTMLElement | null
-  if (event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea')) return
+  if (event.metaKey || event.ctrlKey || event.altKey || target?.closest('input:not([type="range"]), textarea')) return
   // Esc first closes the device menu when it is open.
   if (event.key === 'Escape' && !el.devices.hidden) closeDevices(true)
   else if (inWindow && event.key === 'Escape') {

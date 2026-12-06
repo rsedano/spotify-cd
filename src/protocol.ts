@@ -23,6 +23,8 @@ declare global {
     isThisMac: boolean
     /** On this Mac: the sound output it plays through, such as AirPods or the built-in speakers. */
     output?: { name: string; kind: MacOutput['kind'] } | null
+    /** Its volume, 0 to 100; null when Spotify cannot change this device's volume. */
+    volume: number | null
   }
 
   /** Everything the panel draws. */
@@ -83,6 +85,8 @@ declare module 'orca' {
     'player.state': { output: PlayerState }
     /** Runs one control on the active device and answers the new state. */
     'player.control': { input: { action: PlayerAction }; output: PlayerState }
+    /** Sets the active device's volume, 0 to 100, and answers the new state. */
+    'player.volume': { input: { percent: number }; output: PlayerState }
     /** Moves playback to this Mac, starting the Spotify app first when it is installed. */
     'player.toMac': { output: PlayerState }
     /** The devices Spotify can play on, this Mac first. */

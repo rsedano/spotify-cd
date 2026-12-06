@@ -137,7 +137,18 @@ export type SpotifyDevice = {
   type?: string
   is_active?: boolean
   is_restricted?: boolean
+  volume_percent?: number | null
+  supports_volume?: boolean
 }
+
+/** A device's volume, 0 to 100; null when Spotify cannot change it (some speakers and TVs). */
+export function deviceVolume(device: SpotifyDevice): number | null {
+  if (device.supports_volume === false || typeof device.volume_percent !== 'number') return null
+  return clampVolume(device.volume_percent)
+}
+
+/** A whole number from 0 to 100. */
+export const clampVolume = (percent: number): number => Math.min(100, Math.max(0, Math.round(percent)))
 
 /** Lower case, straight apostrophes and no `.local`/`.lan` suffix, so names compare reliably. */
 export const normalizeName = (name: string): string =>

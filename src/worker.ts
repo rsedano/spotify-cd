@@ -12,8 +12,10 @@ import {
   ACCOUNTS,
   API,
   buildAuthorizeUrl,
+  clampVolume,
   createPkce,
   describeError,
+  deviceVolume,
   findThisMac,
   isClientId,
   isSpotifyImageUrl,
@@ -39,6 +41,8 @@ const LOGIN_WINDOW_MS = 5 * 60_000
 const ART_LIMIT = 700_000
 const DEVICE_WAIT_MS = 15_000
 const OUTPUT_READ_MS = 2000
+// Spotify reports a new volume a moment after it is set; until then the one just set is shown.
+const VOLUME_SETTLE_MS = 4000
 const RECENT_ARTISTS = 8
 const RECENT_MS = 15_000
 /** The device id that stands for this Mac before Spotify is open there. */
@@ -313,10 +317,37 @@ export default function activate(orca: OrcaWorkerApi): void {
     const isThisMac =
       (!!macId && device.id === macId) ||
       (device.type === 'Computer' && own.has(normalizeName(device.name)))
-    if (!isThisMac) return { name: device.name, type: device.type ?? '', isThisMac }
+    const reported = deviceVolume(device)
+    const volume =
+      reported !== null && volumeSet && Date.now() - volumeSet.at < VOLUME_SETTLE_MS ? volumeSet.percent : reported
+    if (!isThisMac) return { name: device.name, type: device.type ?? '', isThisMac, volume }
     // Never hold the state up for long: the helper may still be building the first time.
     if (Date.now() - outputReadAt > OUTPUT_READ_MS) await Promise.race([readMacOutput(), sleep(400)])
-    return { name: device.name, type: device.type ?? '', isThisMac, output: macOutput }
+    return { name: device.name, type: device.type ?? '', isThisMac, output: macOutput, volume }
+  }
+
+  // The volume set last and when, shown until Spotify reports it.
+  let volumeSet: { percent: number; at: number } | null = null
+
+  /** Sets the active device's volume to a level, or moves it up or down by `change` points. */
+  async function setVolume(target: { percent: number } | { change: number }): Promise<PlayerState> {
+    const now = await state()
+    if (now.connection !== 'connected' || now.message) return now
+    if (!now.device) return { ...now, message: 'No active device. Start playing something in the Spotify app first.' }
+    const from = now.device.volume
+    if (from === null) return { ...now, message: `Spotify cannot change the volume of ${where(now.device)}.` }
+    const wanted = 'percent' in target ? target.percent : from + target.change
+    if (!Number.isFinite(wanted)) throw fail('invalid_params', 'Volume is a number from 0 to 100.')
+    const percent = clampVolume(wanted)
+    if (percent === from) return now
+    try {
+      const response = await api('PUT', `/me/player/volume?volume_percent=${percent}`)
+      if (!response.ok) return { ...now, message: await apiError(response) }
+    } catch (error) {
+      return { ...now, message: (error as Error).message }
+    }
+    volumeSet = { percent, at: Date.now() }
+    return { ...now, device: { ...now.device, volume: percent } }
   }
 
   // The sound output this Mac plays through now, read with the output helper and kept for a moment.
@@ -626,6 +657,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   handle('player.state', () => state())
 
   handle('player.control', ({ action }) => control(action))
+
+  handle('player.volume', ({ percent }) => setVolume({ percent: Number(percent) }))
 
   async function control(action: PlayerAction): Promise<PlayerState> {
     const route = {
@@ -976,6 +1009,36 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
     },
     {
+      name: 'spotify_volume',
+      description:
+        'Read or change the Spotify volume on the device playing now. change moves it up or down in points ' +
+        'of 100: "v+" or "louder" is change 10, "v-" or "quieter" is change -10. percent sets a level from ' +
+        '0 to 100. With neither, it says the volume now.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          change: { type: 'integer', minimum: -100, maximum: 100, description: 'Points to add; negative to turn down.' },
+          percent: { type: 'integer', minimum: 0, maximum: 100, description: 'The level to set, instead of change.' }
+        }
+      },
+      async run(args) {
+        await requireLogin()
+        const asked = args.percent !== undefined || args.change !== undefined
+        const next = !asked
+          ? await state()
+          : await setVolume(
+              args.percent !== undefined ? { percent: Number(args.percent) } : { change: Number(args.change) }
+            )
+        if (next.message) throw fail('volume_failed', next.message)
+        if (!next.device) throw fail('no_device', 'No active device. Start playing something in the Spotify app first.')
+        if (next.device.volume === null) {
+          throw fail('volume_failed', `Spotify cannot change the volume of ${where(next.device)}.`)
+        }
+        if (asked) post('player.changed', next)
+        return `Volume ${next.device.volume}% on ${where(next.device)}.`
+      }
+    },
+    {
       name: 'spotify_devices',
       description:
         'List where Spotify can play: Spotify Connect devices (this Mac, phones, speakers, TVs) and this ' +
@@ -1066,7 +1129,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   mcpServer = startMcpServer({
     port: system.mcpPort,
     tools,
-    info: { name: 'spotify-cd', version: '2.2.1' },
+    info: { name: 'spotify-cd', version: '2.3.0' },
     log: (message) => orca.log(message)
   })
 

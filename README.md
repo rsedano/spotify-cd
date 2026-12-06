@@ -102,6 +102,7 @@ Play something in Spotify on any device. The panel shows the song and spins the 
 
 - **Full screen window** (the corner button or **F**) opens the turntable in a window of its own, in full screen. With Google Chrome, Edge, Brave, Chromium or Vivaldi installed it is an app window without browser bars; otherwise it opens in your default browser, where **F** makes it full screen. **Esc** or the corner icon closes the window, back to Orca.
 - **Previous, play/pause, next** control the device that is playing.
+- **Volume** sits under them: drag the slider, or press the speaker at either end to go down or up 10%. It sets the volume of the device that is playing. Some speakers and TVs do not let Spotify change their volume; the slider is hidden for those.
 - **Play on this Mac** appears when the music plays on another device, such as your phone. It moves the sound to your Mac and starts the Spotify app there if it is closed.
 - **The device line** above the turntable opens the device menu. **Spotify devices** lists everything Spotify Connect can play on. **Sound from this Mac** lists the Mac's own outputs: the built-in speakers, connected and paired Bluetooth devices, AirPlay speakers and TVs on your network, displays and USB audio. Picking one plays Spotify on this Mac through it. A paired Bluetooth device is connected first. For AirPlay, macOS lets only its own controls switch, so the plugin opens Sound settings and you pick the speaker there once. **Pair a Bluetooth device…** opens Bluetooth settings for a new device.
 - **Play** with nothing playing anywhere starts on your Mac.
@@ -126,6 +127,8 @@ what's playing?
 move the music to my Mac
 play this on the living room speaker
 play it on my AirPods
+volume up
+set the volume to 40%
 ```
 
 | Tool | What it does |
@@ -134,6 +137,7 @@ play it on my AirPods
 | `spotify_queue` | Adds a song to play after the current one. |
 | `spotify_search` | Lists matches with their `spotify:` URIs, to pick one. |
 | `spotify_control` | `play`, `pause`, `next`, `previous`, or `to_mac`. |
+| `spotify_volume` | Turns the volume up or down (`change`, such as `10` or `-10`), sets a level (`percent`, 0 to 100), or says the volume now. |
 | `spotify_devices` | Lists the Spotify devices and the Mac's sound outputs, and which one plays now. |
 | `spotify_transfer` | Moves the music to a device or output by name, such as `iPhone`, `this Mac`, `AirPods` or an AirPlay TV. |
 | `spotify_now_playing` | Says what plays and on which device. |

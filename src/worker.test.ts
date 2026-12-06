@@ -177,7 +177,7 @@ test('says when playback is on another device, and moves it to this Mac', async 
   const host = mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn })
   const worker = await mountWorker(main, { host })
   const before = await worker.request('player.state')
-  assert.deepEqual(before.device, { name: 'iPhone', type: 'Smartphone', isThisMac: false })
+  assert.deepEqual(before.device, { name: 'iPhone', type: 'Smartphone', isThisMac: false, volume: null })
 
   const after = await worker.request('player.toMac')
   const transfer = calls.find((call) => call.method === 'PUT' && call.url.endsWith('/me/player'))
@@ -258,7 +258,7 @@ test('agents can list the Spotify tools; browsers are refused', async () => {
   const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
   assert.deepEqual(
     list.body.result.tools.map((tool: { name: string }) => tool.name),
-    ['spotify_play', 'spotify_queue', 'spotify_search', 'spotify_control', 'spotify_devices', 'spotify_transfer', 'spotify_now_playing']
+    ['spotify_play', 'spotify_queue', 'spotify_search', 'spotify_control', 'spotify_volume', 'spotify_devices', 'spotify_transfer', 'spotify_now_playing']
   )
   const browser = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, { Origin: 'https://evil.example' })
   assert.equal(browser.status, 403)
@@ -488,5 +488,64 @@ test('artists.recent starts with the artist playing now, before Spotify lists th
     artists.map((artist) => [artist.name, artist.imageUrl]),
     [['New Artist', 'https://i.scdn.co/image/photo-z'], ['Sam Fender', null]]
   )
+  await worker.deactivate()
+})
+
+test('player.volume sets the level of the device playing and shows it before Spotify does', async () => {
+  // Spotify keeps answering the old level for a moment after a change.
+  const playing = { ...mac, is_active: true, volume_percent: 40, supports_volume: true }
+  const calls = stubSpotify({
+    'GET /v1/me/player': () => json({ is_playing: true, device: playing, item: { id: 't', name: 'Song' } }),
+    'PUT /v1/me/player/volume': () => new Response(null, { status: 204 })
+  })
+  const worker = await mountWorker(main, { host: mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn }) })
+  assert.equal((await worker.request('player.state')).device?.volume, 40)
+
+  const after = await worker.request('player.volume', { percent: 65 })
+  const put = calls.find((call) => call.method === 'PUT')
+  assert.equal(new URL(put?.url ?? '').searchParams.get('volume_percent'), '65')
+  assert.equal(after.device?.volume, 65)
+  assert.equal((await worker.request('player.state')).device?.volume, 65)
+  await worker.deactivate()
+})
+
+test('spotify_volume turns the volume up and down in steps, between 0 and 100', async () => {
+  const playing = { ...mac, is_active: true, volume_percent: 95, supports_volume: true }
+  const calls = stubSpotify({
+    'GET /v1/me/player': () => json({ is_playing: true, device: playing, item: { id: 't', name: 'Song' } }),
+    'PUT /v1/me/player/volume': () => new Response(null, { status: 204 })
+  })
+  const worker = await mountWorker(main, { host: mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn }) })
+  await listening()
+  const volume = async (args: Record<string, number>) =>
+    (await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'spotify_volume', arguments: args } }))
+      .body.result
+  const sent = () =>
+    calls.filter((call) => call.method === 'PUT').map((call) => new URL(call.url).searchParams.get('volume_percent'))
+
+  assert.match((await volume({})).content[0].text, /^Volume 95% on AirPods Pro \(this Mac\)\.$/)
+  assert.match((await volume({ change: 10 })).content[0].text, /^Volume 100% /)
+  // The second step starts from the level just set, not from the one Spotify still reports.
+  assert.match((await volume({ change: -10 })).content[0].text, /^Volume 90% /)
+  assert.match((await volume({ change: -10 })).content[0].text, /^Volume 80% /)
+  assert.match((await volume({ percent: 30 })).content[0].text, /^Volume 30% /)
+  assert.deepEqual(sent(), ['100', '90', '80', '30'])
+  await worker.deactivate()
+})
+
+test('spotify_volume says so when the device does not let Spotify change its volume', async () => {
+  const tv = { id: 'v', name: 'Bedroom TV', type: 'TV', is_active: true, volume_percent: 100, supports_volume: false }
+  const calls = stubSpotify({
+    'GET /v1/me/player': () => json({ is_playing: true, device: tv, item: { id: 't', name: 'Song' } })
+  })
+  const worker = await mountWorker(main, { host: mockHost({ settings: { clientId: CLIENT }, secrets: loggedIn }) })
+  await listening()
+  assert.equal((await worker.request('player.state')).device?.volume, null)
+  const answer = await rpc({
+    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'spotify_volume', arguments: { change: 10 } }
+  })
+  assert.equal(answer.body.result.isError, true)
+  assert.match(answer.body.result.content[0].text, /cannot change the volume of Bedroom TV/)
+  assert.equal(calls.filter((call) => call.method === 'PUT').length, 0)
   await worker.deactivate()
 })
